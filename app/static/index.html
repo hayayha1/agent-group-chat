@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Frontend derived from CircleChat UI. SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多 Agent 工作台</title>
+  <link rel="stylesheet" href="/static/circlechat.css">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell" data-view="chat">
+  <nav class="rail cc-rail" aria-label="主导航">
+    <a href="/" class="workspace-logo" title="多 Agent 工作台" aria-label="工作台"><svg class="i lg"><use href="/static/icons.svg#i-chat"/></svg></a>
+    <button class="rail-button on" data-view="chat" title="聊天" aria-label="聊天"><svg class="i lg"><use href="/static/icons.svg#i-chat"/></svg></button>
+    <button class="rail-button" data-view="needs" title="需要你" aria-label="需要你"><svg class="i lg"><use href="/static/icons.svg#i-inbox"/></svg><span id="approval-count" class="rail-badge" hidden>0</span></button>
+    <button class="rail-button" data-view="tasks" title="任务" aria-label="任务"><svg class="i lg"><use href="/static/icons.svg#i-board"/></svg></button>
+    <button id="memory-button" class="rail-button" title="记忆" aria-label="项目记忆"><svg class="i lg"><use href="/static/icons.svg#i-memory"/></svg></button>
+    <button id="team-button" class="rail-button" title="成员与 Agent" aria-label="成员与 Agent"><svg class="i lg"><use href="/static/icons.svg#i-users"/></svg></button>
+    <div class="bottom"><button id="settings-button" class="rail-button" title="设置" aria-label="模型与团队设置"><svg class="i lg"><use href="/static/icons.svg#i-gear"/></svg></button><span class="user-avatar" title="本地用户">你<span class="online-dot"></span></span></div>
+  </nav>
+  <aside class="sidebar">
+    <div class="list-top"><h2>聊天<button id="add-room" class="btn icon soft" title="新建项目" aria-label="新建项目"><svg class="i"><use href="/static/icons.svg#i-plus"/></svg></button></h2><label class="search"><svg class="i sm"><use href="/static/icons.svg#i-search"/></svg><input id="chat-search" placeholder="搜索项目或成员" aria-label="搜索项目或成员"><kbd>⌘K</kbd></label></div>
+    <div class="filters"><button class="on" data-filter="all">全部</button><button data-filter="projects">项目</button><button data-filter="agents">Agent</button></div>
+    <div class="sidebar-scroll"><div class="section-label">项目会话</div><div id="room-list"></div><div class="side-label">团队成员 <span id="team-count">4</span></div><div id="agents" class="agent-list"></div></div>
+    <div class="workspace-picker"><span class="workspace-icon">M</span><div><strong>我的工作空间</strong><span>4 位 Agent · 本地运行</span></div><select id="rooms" aria-label="选择项目"></select></div>
+  </aside>
+  <main class="conversation">
+    <header class="chat-header"><button id="show-chats" class="btn ghost icon mobile-only" aria-label="打开会话列表"><svg class="i"><use href="/static/icons.svg#i-left"/></svg></button><div id="header-avatars" class="header-avatars"></div><div class="header-title"><h1 id="room-title">团队工作台</h1><div class="chat-subtitle">你、总管家、画师、研究员、执行官</div></div><div class="header-actions"><div id="connection" class="connection"><span class="dot"></span><span>连接中</span></div><button id="toggle-board" class="btn ghost icon" title="任务看板" aria-label="显示任务看板"><svg class="i"><use href="/static/icons.svg#i-board"/></svg></button></div></header>
+    <div class="team-now"><span>团队</span><div id="team-presence"></div></div>
+    <div id="messages" class="messages" aria-live="polite"></div>
+    <div class="composer-wrap"><div id="activity" class="activity"></div><div id="mention-shortcuts" class="mention-shortcuts"></div><form id="composer"><button id="composer-mention" type="button" class="round mention-button" title="提及成员" aria-label="提及成员"><svg class="i"><use href="/static/icons.svg#i-at"/></svg></button><textarea id="prompt" rows="1" placeholder="输入消息，@ 提及一位 Agent…" aria-label="发送任务"></textarea><button type="submit" id="send" class="round send" title="发送任务" aria-label="发送任务"><svg class="i"><use href="/static/icons.svg#i-send"/></svg></button></form><p class="composer-footnote">Enter 发送 · Shift + Enter 换行</p></div>
+  </main>
+  <aside class="board"><header><div><h2><span id="board-title">任务看板</span> <span id="task-count">0</span></h2><p class="board-description">当前项目的任务与交付</p></div><button id="close-board" class="btn ghost icon" title="收起看板" aria-label="收起看板"><svg class="i"><use href="/static/icons.svg#i-x"/></svg></button></header><div id="board-stats" class="board-stats"></div><div id="tasks" class="task-list"></div><div class="board-footer"><span class="dot"></span> 实时更新 · 点击任务查看详情</div></aside>
+</div>
+<div id="toast" role="alert" hidden></div>
+<dialog id="settings"><div class="dialog-header"><div><div class="eyebrow">TEAM SETTINGS</div><h2>模型与团队设置</h2></div><button class="icon-btn close-dialog" aria-label="关闭">×</button></div><p class="muted">每位成员可使用独立的兼容 API。留空的配置使用全局默认值。</p><form id="agent-form"><label>团队成员<select id="edit-agent"></select></label><div class="two-fields"><label>显示名称<input id="agent-name" required maxlength="60"></label><label>职责<input id="agent-role" maxlength="500"></label></div><label>API 地址<input id="base-url" placeholder="https://api.openai.com/v1" type="url"></label><div class="two-fields"><label>对话模型名称<input id="model" placeholder="使用全局默认模型"></label><label>API Key<input id="api-key" type="password" autocomplete="new-password" placeholder="留空保留已保存的密钥"></label></div><label class="checkbox-label"><input id="clear-key" type="checkbox">清除该成员独立密钥，使用全局配置</label><label>图片模型名称（用于生图工具）<input id="image-model" placeholder="使用全局图片模型"></label><label>角色指令<textarea id="system-prompt" rows="5" required></textarea></label><label>自主级别<select id="autonomy"><option value="report_after">工具按风险审批，完成后汇报</option><option value="ask_first">每次工具操作前先询问</option><option value="autonomous">自主执行（高风险工具仍需审批）</option></select></label><label>可使用的工具</label><div id="tool-options" class="tool-options"></div><p class="muted small">密钥保存在本机数据库中，界面不会回显。Shell 命令以当前用户身份运行，可访问主机资源，请核对审批内容。</p><div class="dialog-actions"><button class="primary" type="submit">保存设置</button></div></form></dialog>
+<dialog id="task-detail"><div class="dialog-header"><div><div class="eyebrow">TASK DETAILS</div><h2 id="detail-title">任务详情</h2></div><button class="icon-btn close-dialog" aria-label="关闭">×</button></div><div id="detail-body"></div></dialog>
+<dialog id="new-room"><div class="dialog-header"><h2>创建项目空间</h2><button class="icon-btn close-dialog" aria-label="关闭">×</button></div><form id="room-form"><label>项目名称<input id="room-name" required maxlength="80" placeholder="例如：品牌发布计划"></label><p class="muted">每个项目拥有独立的对话、任务与记忆。</p><button class="primary" type="submit">创建项目</button></form></dialog>
+<dialog id="memory-dialog"><div class="dialog-header"><h2>项目记忆</h2><button class="icon-btn close-dialog" aria-label="关闭">×</button></div><p class="muted">每位成员只会检索自己在当前项目中明确保存的记忆。</p><div id="memories"></div></dialog>
+<dialog id="login"><div class="dialog-header"><h2>进入工作台</h2></div><form id="login-form"><label>访问口令<input id="access-token" type="password" required autocomplete="current-password"></label><p id="login-error" class="muted">输入服务端配置的访问口令。</p><button class="primary" type="submit">进入</button></form></dialog>
+</body></html>
