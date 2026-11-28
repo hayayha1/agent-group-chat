@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -23,14 +23,30 @@ class Agent(SQLModel, table=True):
     api_key: str | None = None
     model: str | None = None
     image_model: str | None = None
+    image_base_url: str | None = None
+    image_api_key: str | None = None
     allowed_tools: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     autonomy: str = "report_after"
+    permission_mode: str | None = None
 
 
 class Room(SQLModel, table=True):
     __tablename__ = "rooms"
     id: str = Field(default_factory=uid, primary_key=True)
     name: str = "新项目"
+    compacted_summary: str = ""
+    compacted_until_msg_id: int = 0
+    reply_targets: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=now)
+
+
+class ConversationGrant(SQLModel, table=True):
+    __tablename__ = "conversation_grants"
+    __table_args__ = (UniqueConstraint("room_id", "agent_id", "tool_name"),)
+    id: str = Field(default_factory=uid, primary_key=True)
+    room_id: str = Field(foreign_key="rooms.id", index=True)
+    agent_id: str = Field(foreign_key="agents.id")
+    tool_name: str
     created_at: datetime = Field(default_factory=now)
 
 
@@ -45,6 +61,9 @@ class Message(SQLModel, table=True):
     mentions: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     task_id: str | None = None
     created_at: datetime = Field(default_factory=now)
+    status: str = "active"
+    revision: int = 0
+    edited_at: datetime | None = None
 
 
 class Task(SQLModel, table=True):
@@ -56,6 +75,10 @@ class Task(SQLModel, table=True):
     description: str
     owner_agent: str = Field(foreign_key="agents.id")
     status: str = "todo"
+    show_on_board: bool = True
+    intent: str = "work"
+    reply_in_chat: bool = False
+    steps: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     progress_logs: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     result: str | None = None
     snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
@@ -71,6 +94,7 @@ class Approval(SQLModel, table=True):
     tool_name: str
     tool_args: dict = Field(default_factory=dict, sa_column=Column(JSON))
     status: str = "pending"
+    scope: str = "once"
     snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
     decided_at: datetime | None = None
 

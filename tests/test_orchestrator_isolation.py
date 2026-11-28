@@ -18,6 +18,9 @@ class Events:
     async def broadcast(self, room_id, event):
         self.events.append((room_id, copy.deepcopy(event)))
 
+    async def broadcast_all(self, event):
+        self.events.append(("all", copy.deepcopy(event)))
+
 
 class TeamLLM:
     def __init__(self):
@@ -45,18 +48,21 @@ class TeamLLM:
                                         "agent_id": "artist",
                                         "title": "设计",
                                         "instruction": "设计海报",
+                                        "steps": ["执行任务"],
                                     },
                                     {
                                         "id": "research",
                                         "agent_id": "researcher",
                                         "title": "调研",
                                         "instruction": "调研趋势",
+                                        "steps": ["执行任务"],
                                     },
                                     {
                                         "id": "gpu",
                                         "agent_id": "ops",
                                         "title": "GPU",
                                         "instruction": "检查 GPU",
+                                        "steps": ["执行任务"],
                                     },
                                 ]
                             }
@@ -66,6 +72,10 @@ class TeamLLM:
             )
         elif agent.id == "ops" and not results:
             response = LLMResponse(tool_calls=[ToolCall("shell1", "run_shell", '{"command":"nvidia-smi"}')])
+        elif agent.id != "manager" and not any(m["tool_call_id"] == "step1" for m in results):
+            response = LLMResponse(
+                tool_calls=[ToolCall("step1", "update_step", '{"step_id":"s1","status":"done"}')]
+            )
         else:
             response = LLMResponse("团队汇总" if agent.id == "manager" else agent.id + "-result")
         yield StreamChunk(delta=response.content)
@@ -105,7 +115,10 @@ async def test_parallel_isolation_approval_and_summary(db, settings, gateway, ap
         assert client.peak >= 2
         workers = [(id_, messages) for id_, messages in client.inputs if id_ != "manager"]
         assert workers and all("MAIN_HISTORY_SECRET" not in json.dumps(messages) for _, messages in workers)
-        assert all(len(messages) == 2 for _, messages in workers)
+        assert all(
+            len(next(messages for owner, messages in workers if owner == id_)) == 2
+            for id_ in {owner for owner, _ in workers}
+        )
         await orchestrator.decide(approval.id, approved)
         await until(lambda: db.get(Task, root.id).status == "done")
         assert len(executions) == int(approved)

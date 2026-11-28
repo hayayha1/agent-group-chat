@@ -18,10 +18,37 @@ class Database:
 
     def init(self):
         SQLModel.metadata.create_all(self.engine)
+        additions = {
+            "agents": {
+                "image_model": "VARCHAR",
+                "image_base_url": "VARCHAR",
+                "image_api_key": "VARCHAR",
+                "permission_mode": "VARCHAR",
+            },
+            "rooms": {
+                "compacted_summary": "TEXT NOT NULL DEFAULT ''",
+                "compacted_until_msg_id": "INTEGER NOT NULL DEFAULT 0",
+                "reply_targets": "JSON NOT NULL DEFAULT '[]'",
+            },
+            "messages": {
+                "status": "VARCHAR NOT NULL DEFAULT 'active'",
+                "revision": "INTEGER NOT NULL DEFAULT 0",
+                "edited_at": "DATETIME",
+            },
+            "approvals": {"scope": "VARCHAR NOT NULL DEFAULT 'once'"},
+            "tasks": {
+                "show_on_board": "BOOLEAN NOT NULL DEFAULT 1",
+                "steps": "JSON NOT NULL DEFAULT '[]'",
+                "intent": "VARCHAR NOT NULL DEFAULT 'work'",
+                "reply_in_chat": "BOOLEAN NOT NULL DEFAULT 0",
+            },
+        }
         with self.engine.begin() as connection:
-            columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(agents)")}
-            if "image_model" not in columns:
-                connection.exec_driver_sql("ALTER TABLE agents ADD COLUMN image_model VARCHAR")
+            for table, fields in additions.items():
+                columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+                for name, definition in fields.items():
+                    if name not in columns:
+                        connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
     def save(self, obj):
         with Session(self.engine, expire_on_commit=False) as session:

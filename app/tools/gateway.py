@@ -1,5 +1,8 @@
 import inspect
+import asyncio
 from dataclasses import dataclass
+from app.tools.permissions import PermissionPolicy
+from app.db.models import Task
 
 
 class ApprovalRequired(Exception):
@@ -24,6 +27,7 @@ class Tool:
 class ToolGateway:
     def __init__(self):
         self.tools = {}
+        self.permission_policy = PermissionPolicy()
 
     def register(self, tool):
         if tool.policy not in {"allow", "ask", "block"}:
@@ -31,25 +35,49 @@ class ToolGateway:
         self.tools[tool.name] = tool
 
     def schemas(self, agent):
+        current = self.permission_policy.current_agent(agent)
         return [
             t.schema()
             for t in self.tools.values()
             if t.name in agent.allowed_tools
+            and t.name in current.allowed_tools
             and t.policy != "block"
             and (t.name != "dispatch_subtasks" or agent.id == "manager")
         ]
 
     async def execute(self, agent, name, arguments, context=None, bypass_ask=False):
         tool = self.tools.get(name)
-        if not tool or name not in agent.allowed_tools or tool.policy == "block":
+        current = self.permission_policy.current_agent(agent)
+        if (
+            not tool
+            or name not in agent.allowed_tools
+            or name not in current.allowed_tools
+            or tool.policy == "block"
+        ):
             raise PermissionError(f"工具不允许执行：{name}")
+        if self.permission_policy.db and context and context.get("task_id"):
+            task = self.permission_policy.db.get(Task, context["task_id"])
+            if task and task.status == "cancelled":
+                raise asyncio.CancelledError()
         if name == "dispatch_subtasks" and agent.id != "manager":
             raise PermissionError("只有总管家可以派单")
         if not isinstance(arguments, dict):
             raise ValueError("工具参数必须为对象")
         self.validate(tool.parameters, arguments)
-        if (tool.policy == "ask" or agent.autonomy == "ask_first") and not bypass_ask:
+        if (
+            context
+            and context.get("require_plan")
+            and name not in {"plan_steps", "update_step", "dispatch_subtasks"}
+        ):
+            await context["require_plan"]()
+        if self.permission_policy.requires_approval(agent, tool, arguments, context) and not bypass_ask:
             raise ApprovalRequired(name)
+        if (
+            name == "run_shell"
+            and current.permission_mode == "approve_for_me"
+            and self.permission_policy.readonly_shell(arguments)
+        ):
+            context = {**(context or {}), "reviewed_readonly": True}
         value = tool.handler(arguments, context or {})
         return await value if inspect.isawaitable(value) else value
 
@@ -57,6 +85,8 @@ class ToolGateway:
     def validate(cls, schema, value, path="arguments"):
         types = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int}
         expected = schema.get("type")
+        if "enum" in schema and value not in schema["enum"]:
+            raise ValueError(f"{path} 不是允许的选项")
         if expected in types and (
             not isinstance(value, types[expected]) or expected == "integer" and isinstance(value, bool)
         ):
@@ -71,6 +101,10 @@ class ToolGateway:
             for key, item in value.items():
                 if key in properties:
                     cls.validate(properties[key], item, f"{path}.{key}")
+        if expected == "string" and (
+            not schema.get("minLength", 0) <= len(value.strip()) <= schema.get("maxLength", 1000000)
+        ):
+            raise ValueError(f"{path} 文本长度超出限制")
         if expected == "array":
             if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", 10000):
                 raise ValueError(f"{path} 数组长度超出限制")

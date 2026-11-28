@@ -26,3 +26,7 @@ class ConnectionManager:
                 # Slow clients reconnect and reload the persisted state.
                 self.disconnect(room_id, socket)
                 asyncio.create_task(socket.close(code=1013))
+
+    async def broadcast_all(self, event):
+        for room_id in list(self.rooms):
+            await self.broadcast(room_id, event)

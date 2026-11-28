@@ -1,0 +1,75 @@
+import xml.etree.ElementTree as ET
+from urllib.parse import urlparse
+
+import httpx
+
+
+class SearchClient:
+    def __init__(self, settings, factory=None):
+        self.settings = settings
+        self.factory = factory or (lambda: httpx.AsyncClient(timeout=25, trust_env=False))
+
+    async def search(self, query):
+        provider = self.settings.search_provider
+        if provider in {"tavily", "serper"} and not self.settings.search_api_key:
+            raise ValueError(f"使用 {provider} 前请配置 SEARCH_API_KEY")
+        if provider == "searxng":
+            parsed = urlparse(self.settings.searxng_url)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("请配置有效的 SEARXNG_URL")
+        async with self.factory() as client:
+            if provider == "tavily":
+                response = await client.post(
+                    "https://api.tavily.com/search",
+                    headers={"Authorization": "Bearer " + self.settings.search_api_key},
+                    json={"query": query, "max_results": 5},
+                )
+            elif provider == "serper":
+                response = await client.post(
+                    "https://google.serper.dev/search",
+                    headers={"X-API-KEY": self.settings.search_api_key},
+                    json={"q": query, "num": 5},
+                )
+            elif provider == "searxng":
+                # A configured self-hosted instance may intentionally use a private address.
+                response = await client.get(
+                    self.settings.searxng_url.rstrip("/") + "/search", params={"q": query, "format": "json"}
+                )
+            else:
+                raise ValueError("此搜索源需要通过 RSS 适配器执行")
+        if response.is_error:
+            raise ValueError(f"{provider} 搜索返回 HTTP {response.status_code}，请检查服务配置")
+        data = response.json()
+        items = data.get("organic", []) if provider == "serper" else data.get("results", [])
+        return {"provider": provider, "results": [self.item(item) for item in items[:5]]}
+
+    @staticmethod
+    def item(item):
+        return {
+            "title": str(item.get("title", ""))[:500],
+            "url": item.get("url") or item.get("link", ""),
+            "content": str(item.get("content") or item.get("snippet", ""))[:4000],
+        }
+
+    @classmethod
+    def rss(cls, content):
+        try:
+            root = ET.fromstring(content)
+        except ET.ParseError as exc:
+            raise ValueError("搜索源未返回有效 RSS，请选择其他搜索源") from exc
+        return {
+            "provider": "bing_rss",
+            "results": [
+                {
+                    "title": item.findtext("title", "")[:500],
+                    "url": item.findtext("link", ""),
+                    "content": item.findtext("description", "")[:4000],
+                }
+                for item in root.findall(".//item")[:5]
+            ],
+        }

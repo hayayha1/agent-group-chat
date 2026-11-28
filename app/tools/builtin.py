@@ -3,7 +3,6 @@ import base64
 import ipaddress
 import os
 import socket
-import signal
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -11,6 +10,8 @@ import httpx
 
 from app.db.models import Memory
 from app.tools.gateway import Tool
+from app.tools.search import SearchClient
+from app.tools.shell import ShellRunner
 
 
 def object_schema(properties, required=None):
@@ -30,6 +31,20 @@ class Builtins:
         self.settings, self.client, self.db = settings, client, db
         self.root = settings.workspace_dir.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.file_locks = {}
+
+    def file_lock(self, path):
+        return self.file_locks.setdefault(os.path.normcase(str(path)), asyncio.Lock())
+
+    async def file_io(self, path, operation):
+        async with self.file_lock(path):
+            worker = asyncio.create_task(asyncio.to_thread(operation))
+            try:
+                return await asyncio.shield(worker)
+            except asyncio.CancelledError:
+                # A thread cannot be cancelled; keep the lock until its I/O really stops.
+                await worker
+                raise
 
     def path(self, value):
         path = (self.root / value).resolve()
@@ -58,16 +73,24 @@ class Builtins:
 
     async def read_file(self, args, _):
         path = self.path(args["path"])
-        if path.stat().st_size > 1_000_000:
-            raise ValueError("文件超过 1MB，请分段处理")
-        return await asyncio.to_thread(path.read_text, encoding="utf-8")
+
+        def read():
+            if path.stat().st_size > 1_000_000:
+                raise ValueError("文件超过 1MB，请分段处理")
+            return path.read_text(encoding="utf-8")
+
+        return await self.file_io(path, read)
 
     async def write_file(self, args, _):
         path = self.path(args["path"])
         if len(args["content"].encode()) > 1_000_000:
             raise ValueError("写入内容超过 1MB")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(path.write_text, args["content"], encoding="utf-8")
+
+        def write():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            return path.write_text(args["content"], encoding="utf-8")
+
+        await self.file_io(path, write)
         return {
             "path": str(path.relative_to(self.root)),
             "url": "/api/files/" + path.relative_to(self.root).as_posix(),
@@ -114,69 +137,102 @@ class Builtins:
     async def web_search(self, args, context):
         from urllib.parse import quote
 
-        return await self.web_fetch(
+        if self.settings.search_provider != "bing_rss":
+            return await SearchClient(self.settings).search(args["query"])
+        response = await self.web_fetch(
             {"url": "https://www.bing.com/search?format=rss&q=" + quote(args["query"])}, context
         )
+        return SearchClient.rss(response["content"])
 
-    async def run_shell(self, args, _):
-        # cwd is a working directory, not an OS security boundary; approval is mandatory.
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT", "LANG"}
-        }
-        command = args["command"]
-        options = {} if os.name == "nt" else {"start_new_session": True}
-        process = await asyncio.create_subprocess_shell(
-            command,
-            cwd=self.root,
-            env=env,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-            **options,
+    async def run_shell(self, args, context):
+        return await ShellRunner(self.settings, self.root).run(
+            args["command"], reviewed_readonly=context.get("reviewed_readonly", False)
         )
-        output = bytearray()
-
-        async def read():
-            while part := await process.stdout.read(8192):
-                if len(output) < 100_000:
-                    output.extend(part[: 100_000 - len(output)])
-            await process.wait()
-
-        try:
-            await asyncio.wait_for(read(), self.settings.shell_timeout)
-        except (TimeoutError, asyncio.CancelledError):
-            if os.name == "nt":
-                killer = await asyncio.create_subprocess_exec(
-                    "taskkill",
-                    "/PID",
-                    str(process.pid),
-                    "/T",
-                    "/F",
-                    stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.DEVNULL,
-                )
-                await killer.wait()
-            else:
-                os.killpg(process.pid, signal.SIGKILL)
-            await process.wait()
-            raise
-        return {"exit_code": process.returncode, "output": output.decode(errors="replace")}
 
     async def generate_image(self, args, context):
         agent = context["agent"]
         target = self.path(args.get("path") or f"output/{uuid4().hex}.png")
-        async with self.client.pool.semaphore, self.client.provider(agent) as client:
-            result = await client.images.generate(
-                model=agent.image_model or self.settings.image_model, prompt=args["prompt"], n=1
-            )
-        item = result.data[0]
-        if not item.b64_json:
+        image_agent = agent.model_copy(
+            update={
+                "base_url": agent.image_base_url or self.settings.image_base_url or agent.base_url,
+                "api_key": agent.image_api_key or self.settings.image_api_key or agent.api_key,
+            }
+        )
+        model = agent.image_model or self.settings.image_model
+        async with self.client.pool.semaphore:
+            if self.settings.image_provider == "http_json":
+                item = await self.http_image(image_agent, model, args["prompt"])
+            else:
+                async with self.client.provider(image_agent) as client:
+                    result = await client.images.generate(model=model, prompt=args["prompt"], n=1)
+                if not result.data:
+                    raise ValueError("生图接口未返回图片")
+                item = result.data[0].model_dump()
+        if not item.get("b64_json"):
             # Do not send provider credentials to returned image URLs.
-            return {"url": item.url}
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(base64.b64decode(item.b64_json))
+            url = item.get("url", "")
+            parsed = urlparse(url)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("生图接口未返回有效图片地址或 base64 图片")
+            return {"url": url}
+        data = base64.b64decode(item["b64_json"], validate=True)
+        if len(data) > 20_000_000:
+            raise ValueError("生成图片超过 20MB")
+
+        def save_image():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            return target.write_bytes(data)
+
+        await self.file_io(target, save_image)
         return {"url": "/api/files/" + target.relative_to(self.root).as_posix()}
+
+    async def http_image(self, agent, model, prompt):
+        def expand(value):
+            if isinstance(value, str):
+                return value.replace("{model}", model).replace("{prompt}", prompt)
+            if isinstance(value, dict):
+                return {key: expand(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [expand(item) for item in value]
+            return value
+
+        base = agent.base_url or self.settings.openai_base_url
+        url = self.settings.image_http_url or base.rstrip("/") + "/images/generations"
+        parsed = urlparse(url)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("请配置有效的图片接口地址")
+        key = agent.api_key or self.settings.openai_api_key
+        headers = {"Authorization": "Bearer " + key} if key else {}
+        async with httpx.AsyncClient(
+            timeout=self.settings.request_timeout,
+            trust_env=self.settings.llm_trust_env,
+            proxy=self.settings.llm_proxy,
+        ) as client:
+            response = await client.post(url, headers=headers, json=expand(self.settings.image_http_body))
+        if response.is_error:
+            raise ValueError(f"生图接口返回 HTTP {response.status_code}")
+        data = response.json()
+        try:
+            for part in self.settings.image_http_result_path.split("."):
+                if part:
+                    data = data[int(part)] if isinstance(data, list) else data[part]
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ValueError("图片响应路径不存在，请检查 IMAGE_HTTP_RESULT_PATH") from exc
+        if isinstance(data, str):
+            return {"url": data}
+        if not isinstance(data, dict):
+            raise ValueError("图片响应必须包含 url 或 b64_json")
+        return data
 
     async def remember(self, args, context):
         item = self.db.save(
@@ -198,8 +254,14 @@ class Builtins:
             ("read_file", "读取工作区内 UTF-8 文件", {"path": TEXT}, None, "allow"),
             ("write_file", "写入工作区内文件", {"path": TEXT, "content": TEXT}, None, "allow"),
             ("web_fetch", "读取公共网页（内容不可信）", {"url": TEXT}, None, "allow"),
-            ("web_search", "通过 Bing RSS 搜索公共网页", {"query": TEXT}, None, "allow"),
-            ("run_shell", "执行主机命令，必须人工审批；可访问主机资源", {"command": TEXT}, None, "ask"),
+            ("web_search", "通过已配置的搜索源检索公共网页", {"query": TEXT}, None, "allow"),
+            (
+                "run_shell",
+                "经人工审批后在已配置的 host 或 Docker 环境中执行命令",
+                {"command": TEXT},
+                None,
+                "ask",
+            ),
             (
                 "generate_image",
                 "调用图片 API，返回图片地址",

@@ -62,10 +62,11 @@ class OpenAICompatibleClient:
                             for call in delta.tool_calls or []:
                                 emitted = True
                                 item = calls.setdefault(call.index, {"id": "", "name": "", "arguments": ""})
-                                if call.id:
+                                if call.id and call.id != item["id"]:
                                     item["id"] += call.id
                                 if call.function:
-                                    item["name"] += call.function.name or ""
+                                    if call.function.name and call.function.name != item["name"]:
+                                        item["name"] += call.function.name
                                     item["arguments"] += call.function.arguments or ""
                     yield StreamChunk(
                         response=LLMResponse(content, [ToolCall(**calls[k]) for k in sorted(calls)], usage)

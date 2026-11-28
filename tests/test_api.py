@@ -1,3 +1,5 @@
+import re
+
 import httpx
 from fastapi.testclient import TestClient
 
@@ -13,7 +15,10 @@ async def test_chat_rooms_settings_and_files(settings):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
         ) as client:
-            assert (await client.get("/")).status_code == 200
+            index = await client.get("/")
+            assert index.status_code == 200
+            for path in re.findall(r'(?:href|src)="(/static/[^\"]+)"', index.text):
+                assert (await client.get(path)).status_code == 200, path
             assert (await client.get("/api/health")).json()["status"] == "ok"
             agents = (await client.get("/api/agents")).json()
             assert len(agents) == 4
@@ -69,3 +74,24 @@ def test_websocket_room_connection(settings):
             assert response.status_code == 202
             event = websocket.receive_json()
             assert event["type"] == "message_created"
+
+
+async def test_image_settings_do_not_expose_or_accidentally_clear_credentials(settings):
+    app = create_app(settings, MockLLM())
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+        ) as client:
+            artist = next(a for a in (await client.get("/api/agents")).json() if a["id"] == "artist")
+            artist.update(image_base_url="https://images.example.com/v1", image_api_key="image-secret-value")
+            response = await client.put("/api/agents/artist", json=artist)
+            assert response.status_code == 200 and response.json()["has_image_api_key"]
+            assert "image-secret-value" not in response.text
+            assert "image_api_key" not in response.json()
+            updated = response.json()
+            updated["image_api_key"] = ""
+            assert (await client.put("/api/agents/artist", json=updated)).json()["has_image_api_key"]
+            all_agents = await client.get("/api/agents")
+            assert "image-secret-value" not in all_agents.text
+            updated["clear_image_api_key"] = True
+            assert not (await client.put("/api/agents/artist", json=updated)).json()["has_image_api_key"]

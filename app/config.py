@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -10,6 +11,22 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4.1-mini"
     image_model: str = "gpt-image-1"
+    image_provider: Literal["openai", "http_json"] = "openai"
+    image_base_url: str | None = None
+    image_api_key: str = ""
+    image_http_url: str = ""
+    image_http_body: dict = Field(default_factory=lambda: {"model": "{model}", "prompt": "{prompt}", "n": 1})
+    image_http_result_path: str = "data.0"
+    search_provider: Literal["bing_rss", "tavily", "serper", "searxng"] = "bing_rss"
+    search_api_key: str = ""
+    searxng_url: str = ""
+    compact_trigger_messages: int = Field(default=24, ge=2)
+    compact_trigger_chars: int = Field(default=24000, ge=100)
+    keep_recent_messages: int = Field(default=10, ge=1)
+    compact_model: str | None = None
+    max_concurrent_room_runs: int = Field(default=5, ge=1, le=32)
+    shell_sandbox_mode: Literal["host", "docker"] = "host"
+    shell_docker_image: str = "python:3.12-slim"
     database_url: str = "sqlite:///data/workbench.db"
     workspace_dir: Path = Path("workspace")
     max_concurrency: int = Field(default=4, ge=1, le=64)

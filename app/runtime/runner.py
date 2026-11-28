@@ -3,6 +3,7 @@ import json
 from dataclasses import dataclass
 
 from app.tools.gateway import ApprovalRequired
+from app.llm.protocol import ProtocolStreamFilter, ToolProtocolError, normalize_response
 
 
 @dataclass
@@ -61,15 +62,46 @@ class AgentRunner:
                 continue
             state["step"] += 1
             response = None
+            output_filter = ProtocolStreamFilter()
             async for chunk in self.client.stream(agent, state["messages"], self.gateway.schemas(agent)):
                 if chunk.delta:
-                    yield {"type": "delta", "content": chunk.delta}
+                    safe = output_filter.feed(chunk.delta)
+                    if safe:
+                        yield {"type": "delta", "content": safe}
                 if chunk.response:
                     response = chunk.response
             if response is None:
                 raise RuntimeError("模型未返回完整响应")
             for key in state["usage"]:
                 state["usage"][key] += getattr(response.usage, key)
+            try:
+                response = normalize_response(response)
+            except ToolProtocolError:
+                yield {"type": "protocol_error", "content": "模型接口返回了不完整的工具协议，正在尝试修正。"}
+                if state.get("protocol_repairs", 0) >= 1:
+                    yield {
+                        "type": "result",
+                        "result": RunResult(
+                            "failed",
+                            "模型接口返回的工具调用格式无效，任务尚未完成。请重试或检查服务商的工具调用兼容性。",
+                            state,
+                        ),
+                    }
+                    return
+                state["protocol_repairs"] = state.get("protocol_repairs", 0) + 1
+                state["messages"].append(
+                    {
+                        "role": "user",
+                        "content": "上次响应的工具调用协议无效。请通过标准 tool_calls 返回完整工具调用；不要在正文中输出原始 DSML。"
+                        "如果不需要工具，请直接给出完整回答。",
+                    }
+                )
+                if checkpoint:
+                    await checkpoint(copy.deepcopy(state))
+                continue
+            remaining = output_filter.finish(response.content)
+            if remaining:
+                yield {"type": "delta", "content": remaining}
             message = {"role": "assistant", "content": response.content or None}
             if response.tool_calls:
                 message["tool_calls"] = [call.message() for call in response.tool_calls]
