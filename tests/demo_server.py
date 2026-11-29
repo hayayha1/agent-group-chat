@@ -3,6 +3,7 @@
 from pathlib import Path
 import asyncio
 import json
+import re
 
 from app.config import Settings
 from app.main import create_app
@@ -13,6 +14,33 @@ from app.llm.types import LLMResponse, StreamChunk, ToolCall
 class UpgradeDemoLLM(TeamLLM):
     async def stream(self, agent, messages, tools):
         text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+        if "【用户附件" in text or "【本轮需要联网搜索】" in text:
+            completed = {m["tool_call_id"] for m in messages if m["role"] == "tool"}
+            reading = "【用户附件" in text
+            if "input-plan" not in completed:
+                response = LLMResponse(
+                    tool_calls=[ToolCall("input-plan", "plan_steps", '{"steps":["读取资料并回答"]}')]
+                )
+            elif "input-tool" not in completed:
+                name = "read_file" if reading else "web_search"
+                args = (
+                    {"path": re.search(r'"path":\s*"([^"]+)"', text)[1]} if reading else {"query": "测试新闻"}
+                )
+                response = LLMResponse(tool_calls=[ToolCall("input-tool", name, json.dumps(args))])
+            elif "input-finish" not in completed:
+                response = LLMResponse(
+                    tool_calls=[ToolCall("input-finish", "update_step", '{"step_id":"s1","status":"done"}')]
+                )
+            else:
+                value = next(m["content"] for m in messages if m.get("tool_call_id") == "input-tool")
+                response = LLMResponse(
+                    "附件摘要：" + json.loads(value)
+                    if reading
+                    else "搜索完成：[来源](https://example.com/source)"
+                )
+            yield StreamChunk(delta=response.content)
+            yield StreamChunk(response=response)
+            return
         if "__math_render_smoke__" in text:
             result = Path("tests/fixtures/math-answer.md").read_text(encoding="utf-8")
             for start in range(0, len(result), 24):
@@ -87,3 +115,7 @@ app = create_app(
     UpgradeDemoLLM(),
 )
 app.state.orchestrator.gateway.tools["run_shell"].handler = lambda args, context: "Mock GPU: 8 GiB available"
+app.state.orchestrator.gateway.tools["web_search"].handler = lambda args, context: {
+    "provider": "mock",
+    "results": [{"title": "测试来源", "url": "https://example.com/source", "content": "测试新闻"}],
+}

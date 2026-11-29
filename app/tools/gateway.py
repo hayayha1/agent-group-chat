@@ -2,7 +2,7 @@ import inspect
 import asyncio
 from dataclasses import dataclass
 from app.tools.permissions import PermissionPolicy
-from app.db.models import Task
+from app.db.models import Task, Room
 
 
 class ApprovalRequired(Exception):
@@ -49,12 +49,17 @@ class ToolGateway:
         tool = self.tools.get(name)
         current = self.permission_policy.current_agent(agent)
         if (
-            not tool
+            current.archived
+            or not tool
             or name not in agent.allowed_tools
             or name not in current.allowed_tools
             or tool.policy == "block"
         ):
             raise PermissionError(f"工具不允许执行：{name}")
+        if self.permission_policy.db and context and context.get("room_id"):
+            room = self.permission_policy.db.get(Room, context["room_id"])
+            if room and not room.web_search_enabled and name in {"web_search", "web_fetch"}:
+                raise PermissionError("当前会话已关闭联网搜索")
         if self.permission_policy.db and context and context.get("task_id"):
             task = self.permission_policy.db.get(Task, context["task_id"])
             if task and task.status == "cancelled":
@@ -87,6 +92,9 @@ class ToolGateway:
         expected = schema.get("type")
         if "enum" in schema and value not in schema["enum"]:
             raise ValueError(f"{path} 不是允许的选项")
+        if expected == "integer" and isinstance(value, int) and not isinstance(value, bool):
+            if value < schema.get("minimum", value) or value > schema.get("maximum", value):
+                raise ValueError(f"{path} 超出允许范围")
         if expected in types and (
             not isinstance(value, types[expected]) or expected == "integer" and isinstance(value, bool)
         ):

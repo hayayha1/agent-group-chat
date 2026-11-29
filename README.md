@@ -26,6 +26,17 @@ IMAGE_MODEL=你的图片模型
 
 若当前环境限制 uv 默认缓存位置，可将命令写为 `uv --cache-dir .uv-cache sync` / `uv --cache-dir .uv-cache run ...`。
 
+## 自定义成员、会话与文件
+
+- 「模型与团队设置」→「新建 Agent」：配置名称、职责、角色指令、独立模型/API 和工具权限。自定义 Agent 可使用名称或生成的 id 进行 @；删除后退出所有会话、停止关联的未完成请求、清除密钥，保留历史消息。内置四位成员保留，可在新会话中不选择。
+- 「新建项目」可选择成员、默认接话对象、会话指令及是否允许联网。`@所有人` 只通知当前会话成员；不加 @ 延续该会话的接话对象。总管家也只能向本会话成员派单。
+- 输入框上方「上传文件」：每条消息最多 10 个附件，单文件最多 20MB。可直接发送或附带问题，成员通过 `read_file` 读取真实资料；附件按会话绑定并支持下载。UTF-8 文本、带文本层的 PDF 和 DOCX 可提取文字；扫描 PDF 需先 OCR，其他二进制文件支持保存与下载。
+- `read_file` 支持本机绝对路径（如 `D:/资料/报告.pdf`）和工作区相对路径。`offset` / `limit` 以字符为单位分段读取，单段最多 100,000 字符。读取受 Agent 工具白名单控制；`write_file` 继续仅能写工作区。Windows 网络共享、设备及数据流路径不支持。
+- 「联网搜索设置」可选择 Bing RSS、Tavily、Serper 或 SearXNG，保存密钥并测试已保存配置；立即生效且重启保留。Bing RSS 无需密钥。发送前开启「联网搜索」，本轮会要求实际搜索并附来源。会话关闭联网时，搜索和网页抓取工具都会禁用。
+- 重复调用保护参考 DeerFlow 的调用/结果指纹策略：同参数、同结果重复 3 次提醒调整策略，达到 5 次后阻止继续重复执行并将任务标为未完成；最近 20 次结果为检测窗口。调用 id、JSON 键顺序不影响判定，结果改变视为有进展，审批恢复或重启也保留当前任务的预算。
+
+参考设计：[CircleChat](https://github.com/tashfeenahmed/circlechat) 的成员和新会话选择，以及 [DeerFlow](https://github.com/bytedance/deer-flow) 的循环检测、文件处理和上传流程；在现有 API Runner 上实现，不引入参考项目运行时。
+
 ## 使用
 
 - 默认与总管家交互，例如“请并行生成一张未来城市概念图、检索今日 AI 新闻，并运行 nvidia-smi 检查 GPU”。是否拆分及如何拆分由真实模型决定。
@@ -130,6 +141,7 @@ python tests/chat_browser_smoke.py
 python tests/conversation_browser_smoke.py
 python tests/room_browser_smoke.py
 python tests/math_browser_smoke.py
+python tests/dynamic_browser_smoke.py
 ```
 
 截图在 `artifacts/`。真实模型、生图和公网搜索需要用户配置服务后联调，Mock 验证不代表真实供应商已验证。

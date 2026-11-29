@@ -10,6 +10,14 @@ class Compactor:
         self.db, self.settings, self.client = db, settings, client
         self.locks = {}
 
+    @staticmethod
+    def content(message):
+        return message.content + (
+            "\n用户附件（资料路径）：" + json.dumps(message.attachments, ensure_ascii=False)
+            if message.attachments
+            else ""
+        )
+
     def messages(self, room_id, before_id=None):
         return sorted(
             [
@@ -55,7 +63,9 @@ class Compactor:
                         "content": json.dumps(
                             {
                                 "previous_summary": room.compacted_summary,
-                                "messages": [{"sender": m.sender_id, "content": m.content} for m in batch],
+                                "messages": [
+                                    {"sender": m.sender_id, "content": self.content(m)} for m in batch
+                                ],
                             },
                             ensure_ascii=False,
                         ),
@@ -88,7 +98,7 @@ class Compactor:
                     }
                 )
             history.extend(
-                {"role": "user" if m.sender_type == "user" else "assistant", "content": m.content}
+                {"role": "user" if m.sender_type == "user" else "assistant", "content": self.content(m)}
                 for m in remaining
             )
             return history
@@ -99,7 +109,7 @@ class Compactor:
         if not room.compacted_summary:
             context = []
         context.extend(
-            {"role": "user" if m.sender_type == "user" else "assistant", "content": m.content}
+            {"role": "user" if m.sender_type == "user" else "assistant", "content": self.content(m)}
             for m in self.messages(room_id, before_id)
             if m.id > room.compacted_until_msg_id
         )

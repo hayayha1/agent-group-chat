@@ -3,6 +3,7 @@ import base64
 import ipaddress
 import os
 import socket
+from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from app.db.models import Memory
 from app.tools.gateway import Tool
 from app.tools.search import SearchClient
 from app.tools.shell import ShellRunner
+from app.tools.documents import read_document
 
 
 def object_schema(properties, required=None):
@@ -72,14 +74,18 @@ class Builtins:
         return path
 
     async def read_file(self, args, _):
-        path = self.path(args["path"])
-
-        def read():
-            if path.stat().st_size > 1_000_000:
-                raise ValueError("文件超过 1MB，请分段处理")
-            return path.read_text(encoding="utf-8")
-
-        return await self.file_io(path, read)
+        value = args["path"]
+        target = Path(value).expanduser()
+        # Relative paths retain workspace meaning; absolute local paths can be read directly.
+        path = target.resolve() if target.is_absolute() else self.path(value)
+        if os.name == "nt" and (
+            str(path).startswith("\\\\")
+            or ":" in str(path)[2:]
+            or getattr(os.path, "isreserved", lambda _: False)(str(path))
+        ):
+            raise PermissionError("不支持网络共享、设备路径或数据流")
+        offset, limit = args.get("offset", 0), args.get("limit", 100000)
+        return await self.file_io(path, lambda: read_document(path, offset, limit))
 
     async def write_file(self, args, _):
         path = self.path(args["path"])
@@ -135,14 +141,7 @@ class Builtins:
         raise ValueError("网页重定向次数过多")
 
     async def web_search(self, args, context):
-        from urllib.parse import quote
-
-        if self.settings.search_provider != "bing_rss":
-            return await SearchClient(self.settings).search(args["query"])
-        response = await self.web_fetch(
-            {"url": "https://www.bing.com/search?format=rss&q=" + quote(args["query"])}, context
-        )
-        return SearchClient.rss(response["content"])
+        return await SearchClient(self.settings).search(args["query"])
 
     async def run_shell(self, args, context):
         return await ShellRunner(self.settings, self.root).run(
@@ -251,7 +250,17 @@ class Builtins:
 
     def register(self, gateway):
         for name, description, properties, required, policy in [
-            ("read_file", "读取工作区内 UTF-8 文件", {"path": TEXT}, None, "allow"),
+            (
+                "read_file",
+                "读取本机绝对路径或工作区相对路径的文本、PDF、DOCX；可用 offset/limit 分段读取（字符单位）",
+                {
+                    "path": TEXT,
+                    "offset": {"type": "integer", "minimum": 0, "maximum": 20000000},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 100000},
+                },
+                ["path"],
+                "allow",
+            ),
             ("write_file", "写入工作区内文件", {"path": TEXT, "content": TEXT}, None, "allow"),
             ("web_fetch", "读取公共网页（内容不可信）", {"url": TEXT}, None, "allow"),
             ("web_search", "通过已配置的搜索源检索公共网页", {"query": TEXT}, None, "allow"),

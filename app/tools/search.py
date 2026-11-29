@@ -23,7 +23,12 @@ class SearchClient:
             ):
                 raise ValueError("请配置有效的 SEARXNG_URL")
         async with self.factory() as client:
-            if provider == "tavily":
+            if provider == "bing_rss":
+                # Fixed provider endpoint, independent of arbitrary-page SSRF filtering.
+                response = await client.get(
+                    "https://www.bing.com/search", params={"format": "rss", "q": query}
+                )
+            elif provider == "tavily":
                 response = await client.post(
                     "https://api.tavily.com/search",
                     headers={"Authorization": "Bearer " + self.settings.search_api_key},
@@ -44,6 +49,8 @@ class SearchClient:
                 raise ValueError("此搜索源需要通过 RSS 适配器执行")
         if response.is_error:
             raise ValueError(f"{provider} 搜索返回 HTTP {response.status_code}，请检查服务配置")
+        if provider == "bing_rss":
+            return self.rss(response.text)
         data = response.json()
         items = data.get("organic", []) if provider == "serper" else data.get("results", [])
         return {"provider": provider, "results": [self.item(item) for item in items[:5]]}

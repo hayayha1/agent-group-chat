@@ -44,15 +44,20 @@ async def test_search_provider_payload_and_results(settings, provider):
     assert result["results"] == [{"title": "Result", "url": "https://example.com", "content": "evidence"}]
 
 
-async def test_bing_rss_is_normalized_and_other_sources_need_config(settings):
+async def test_bing_rss_is_normalized_and_other_sources_need_config(settings, monkeypatch):
     tools = Builtins(settings, None)
 
-    async def fetch(args, ctx):
-        return {
-            "content": "<rss><channel><item><title>News</title><link>https://example.com</link><description>Text</description></item></channel></rss>"
-        }
+    async def handle(request):
+        assert request.url.host == "www.bing.com" and request.url.params["format"] == "rss"
+        return httpx.Response(
+            200,
+            text="<rss><channel><item><title>News</title><link>https://example.com</link><description>Text</description></item></channel></rss>",
+        )
 
-    tools.web_fetch = fetch
+    monkeypatch.setattr(
+        "app.tools.builtin.SearchClient",
+        lambda config: SearchClient(config, lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))),
+    )
     result = await tools.web_search({"query": "news"}, {})
     assert result["results"][0]["title"] == "News"
     settings.search_provider = "tavily"

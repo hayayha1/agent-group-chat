@@ -66,3 +66,9 @@ button,input,textarea,select{font:inherit}button:disabled{cursor:wait;opacity:.4
 .message-content .table-scroll{max-width:100%;overflow-x:auto;margin:8px 0}
 .message-content table{border-collapse:collapse;font-size:inherit}
 .message-content th,.message-content td{padding:6px 10px;border:1px solid var(--line);text-align:left;min-width:70px}
+.management-actions,.composer-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.member-picker{display:flex;flex-wrap:wrap;gap:8px}.member-picker .member-choice{display:flex;align-items:center;gap:6px;margin:0;padding:8px;border:1px solid var(--line);border-radius:12px}.member-choice input{width:auto;margin:0}.member-choice .avatar{width:25px;height:25px}
+.avatar.custom-avatar{background:#e8e4ff;color:#5b43a0;font-weight:700;font-size:14px}
+.attachment-list{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;margin:5px 0}.attachment-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:5px 9px;font-size:12px;overflow-wrap:anywhere;max-width:100%}.attachment-chip button{flex-shrink:0;padding:0 3px}
+#web-search-toggle[aria-pressed="true"]{background:#e8ecff;color:#3152ff;border-color:#b7c4ff}.composer-tools .deny{padding:5px 10px;font-size:12px}
+@media(max-width:700px){.composer-tools{gap:6px;margin:4px 0}.composer-tools .deny{font-size:11px}.management-actions{gap:6px}.member-picker .member-choice{padding:6px}}

@@ -24,16 +24,22 @@ class Database:
                 "image_base_url": "VARCHAR",
                 "image_api_key": "VARCHAR",
                 "permission_mode": "VARCHAR",
+                "is_custom": "BOOLEAN NOT NULL DEFAULT 0",
+                "archived": "BOOLEAN NOT NULL DEFAULT 0",
             },
             "rooms": {
                 "compacted_summary": "TEXT NOT NULL DEFAULT ''",
                 "compacted_until_msg_id": "INTEGER NOT NULL DEFAULT 0",
                 "reply_targets": "JSON NOT NULL DEFAULT '[]'",
+                "agent_ids": "JSON NOT NULL DEFAULT '[]'",
+                "system_prompt": "TEXT NOT NULL DEFAULT ''",
+                "web_search_enabled": "BOOLEAN NOT NULL DEFAULT 1",
             },
             "messages": {
                 "status": "VARCHAR NOT NULL DEFAULT 'active'",
                 "revision": "INTEGER NOT NULL DEFAULT 0",
                 "edited_at": "DATETIME",
+                "attachments": "JSON NOT NULL DEFAULT '[]'",
             },
             "approvals": {"scope": "VARCHAR NOT NULL DEFAULT 'once'"},
             "tasks": {

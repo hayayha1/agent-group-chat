@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from app.tools.gateway import ApprovalRequired
 from app.llm.protocol import ProtocolStreamFilter, ToolProtocolError, normalize_response
+from app.runtime.loops import LoopGuard
 
 
 @dataclass
@@ -39,6 +40,21 @@ class AgentRunner:
             if state["pending"]:
                 call = state["pending"][0]
                 name = call["function"]["name"]
+                if LoopGuard.blocked(state["messages"], call):
+                    yield {
+                        "type": "loop_detected",
+                        "name": name,
+                        "content": "同一工具与参数反复返回相同结果，已停止循环。",
+                    }
+                    yield {
+                        "type": "result",
+                        "result": RunResult(
+                            "failed",
+                            "检测到重复调用死循环，已停止当前任务。请调整要求或检查工具错误后重试。",
+                            state,
+                        ),
+                    }
+                    return
                 try:
                     arguments = json.loads(call["function"]["arguments"])
                     yield {"type": "tool_call", "name": name, "arguments": arguments}
@@ -60,6 +76,14 @@ class AgentRunner:
                     await checkpoint(copy.deepcopy(state))
                 yield {"type": "tool_result", "name": name, "result": result}
                 continue
+            if LoopGuard.warning(state):
+                state["messages"].append(
+                    {
+                        "role": "user",
+                        "content": "检测到相同工具和参数已多次返回相同结果。不要继续重复调用；请使用现有结果完成回答，或改用不同策略。若无法继续，请明确说明原因。",
+                    }
+                )
+                yield {"type": "loop_warning", "content": "重复调用已达到预警阈值，已提醒模型调整策略。"}
             state["step"] += 1
             response = None
             output_filter = ProtocolStreamFilter()

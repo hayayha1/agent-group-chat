@@ -28,6 +28,8 @@ class Agent(SQLModel, table=True):
     allowed_tools: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     autonomy: str = "report_after"
     permission_mode: str | None = None
+    is_custom: bool = False
+    archived: bool = False
 
 
 class Room(SQLModel, table=True):
@@ -37,6 +39,9 @@ class Room(SQLModel, table=True):
     compacted_summary: str = ""
     compacted_until_msg_id: int = 0
     reply_targets: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    agent_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    system_prompt: str = ""
+    web_search_enabled: bool = True
     created_at: datetime = Field(default_factory=now)
 
 
@@ -64,6 +69,23 @@ class Message(SQLModel, table=True):
     status: str = "active"
     revision: int = 0
     edited_at: datetime | None = None
+    attachments: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+
+
+class Attachment(SQLModel, table=True):
+    __tablename__ = "attachments"
+    id: str = Field(default_factory=uid, primary_key=True)
+    room_id: str = Field(foreign_key="rooms.id", index=True)
+    name: str
+    path: str
+    size: int
+    created_at: datetime = Field(default_factory=now)
+
+
+class AppSetting(SQLModel, table=True):
+    __tablename__ = "app_settings"
+    id: str = Field(primary_key=True)
+    value: dict = Field(default_factory=dict, sa_column=Column(JSON))
 
 
 class Task(SQLModel, table=True):
