@@ -9,6 +9,26 @@ class SearchClient:
         self.settings = settings
         self.factory = factory or (lambda: httpx.AsyncClient(timeout=25, trust_env=False))
 
+    async def extract(self, url):
+        if not self.settings.search_api_key:
+            raise ValueError("使用 Tavily 网页读取前请配置搜索密钥")
+        async with self.factory() as client:
+            response = await client.post(
+                "https://api.tavily.com/extract",
+                headers={"Authorization": "Bearer " + self.settings.search_api_key},
+                json={"urls": [url], "extract_depth": "basic", "format": "markdown"},
+            )
+        if response.is_error:
+            raise ValueError(f"Tavily 网页读取返回 HTTP {response.status_code}，请检查服务配置")
+        results = response.json().get("results", [])
+        if not results or not results[0].get("raw_content"):
+            raise ValueError("Tavily 未返回此网页正文；请尝试其他来源或使用搜索摘要")
+        return {
+            "provider": "tavily",
+            "url": results[0].get("url", url),
+            "content": str(results[0]["raw_content"])[:40000],
+        }
+
     async def search(self, query):
         provider = self.settings.search_provider
         if provider in {"tavily", "serper"} and not self.settings.search_api_key:

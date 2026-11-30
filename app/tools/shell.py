@@ -1,4 +1,5 @@
 import asyncio
+import codecs
 import os
 import signal
 from pathlib import Path
@@ -68,15 +69,35 @@ class ShellRunner:
                 pass
         await process.wait()
 
-    async def run(self, command, reviewed_readonly=False):
+    async def run(self, command, reviewed_readonly=False, on_output=None, cwd=None):
+        cwd = Path(cwd or self.root).resolve()
+        if not cwd.is_relative_to(self.root.resolve()) or not cwd.is_dir():
+            raise PermissionError("Shell cwd 必须是当前项目内的现有目录")
         env = {
             k: v
             for k, v in os.environ.items()
-            if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT", "LANG"}
+            if k.upper()
+            in {
+                "PATH",
+                "SYSTEMROOT",
+                "WINDIR",
+                "TEMP",
+                "TMP",
+                "COMSPEC",
+                "PATHEXT",
+                "LANG",
+                "USERPROFILE",
+                "HOMEDRIVE",
+                "HOMEPATH",
+                "HOME",
+                "USERNAME",
+                "USER",
+                "LOCALAPPDATA",
+                "APPDATA",
+                "ONEDRIVE",
+            }
         }
-        options = dict(
-            cwd=self.root, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-        )
+        options = dict(cwd=cwd, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         if os.name != "nt":
             options["start_new_session"] = True
         container = None
@@ -109,7 +130,7 @@ class ShellRunner:
                 "-v",
                 f"{self.root}:/workspace",
                 "-w",
-                "/workspace",
+                "/workspace" + ("/" + cwd.relative_to(self.root).as_posix() if cwd != self.root else ""),
                 image,
                 "sh",
                 "-c",
@@ -126,12 +147,34 @@ class ShellRunner:
         else:
             process = await asyncio.create_subprocess_shell(command, **options)
         output = bytearray()
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        pending = []
+
+        async def flush():
+            if pending and on_output:
+                chunk = "".join(pending)
+                pending.clear()
+                await on_output(chunk)
+
+        async def stream_output():
+            while True:
+                await asyncio.sleep(0.15)
+                await flush()
 
         async def read():
             while part := await process.stdout.read(8192):
-                output.extend(part[: max(0, 100_000 - len(output))])
+                part = part[: max(0, 100_000 - len(output))]
+                output.extend(part)
+                if on_output:
+                    pending.append(decoder.decode(part))
+                    if sum(map(len, pending)) >= 1024:
+                        await flush()
+            if on_output:
+                pending.append(decoder.decode(b"", final=True))
+                await flush()
             await process.wait()
 
+        streaming = asyncio.create_task(stream_output()) if on_output else None
         try:
             await asyncio.wait_for(read(), self.settings.shell_timeout)
         except (TimeoutError, asyncio.CancelledError) as exc:
@@ -140,6 +183,10 @@ class ShellRunner:
                 raise RuntimeError(f"命令执行超过 {self.settings.shell_timeout:g} 秒，已终止") from exc
             raise
         finally:
+            if streaming:
+                streaming.cancel()
+                await asyncio.gather(streaming, return_exceptions=True)
+                await flush()
             if container:
                 await self.remove_container(container)
         text = output.decode(errors="replace")

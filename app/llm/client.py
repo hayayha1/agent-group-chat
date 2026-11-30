@@ -1,5 +1,6 @@
 import asyncio
 import random
+import logging
 
 import httpx
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
@@ -46,7 +47,25 @@ class OpenAICompatibleClient:
                     )
                     if tools:
                         options["tools"] = tools
-                    stream = await client.chat.completions.create(**options)
+                    if agent.reasoning_effort:
+                        options["reasoning_effort"] = agent.reasoning_effort
+                    try:
+                        stream = await client.chat.completions.create(**options)
+                    except APIStatusError as exc:
+                        if (
+                            "reasoning_effort" not in options
+                            or exc.status_code != 400
+                            or not any(
+                                word in str(exc.body).lower()
+                                for word in ("reasoning_effort", "unsupported", "unknown parameter")
+                            )
+                        ):
+                            raise
+                        options.pop("reasoning_effort")
+                        logging.getLogger(__name__).warning(
+                            "Provider rejected reasoning_effort; retrying without it"
+                        )
+                        stream = await client.chat.completions.create(**options)
                     content, calls, usage = "", {}, TokenUsage()
                     async with stream:
                         async for chunk in stream:

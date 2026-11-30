@@ -37,7 +37,7 @@ async def test_ask_first_still_requires_approval_for_allowed_tools(agent, gatewa
 async def test_file_sandbox(settings):
     tools = Builtins(settings, None)
     await tools.write_file({"path": "output/note.txt", "content": "你好"}, {})
-    assert await tools.read_file({"path": "output/note.txt"}, {}) == "你好"
+    assert await tools.read_file({"path": "output/note.txt"}, {}) == "1| 你好"
     for path in ["../escape.txt", str(settings.workspace_dir.parent / "outside")]:
         with pytest.raises(PermissionError):
             tools.path(path)

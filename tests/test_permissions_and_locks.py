@@ -151,7 +151,7 @@ async def test_permission_downgrade_applies_to_an_existing_runner(db):
 async def test_file_lock_serializes_aliases_and_reads_but_not_other_files(settings, monkeypatch):
     tools = Builtins(settings, None)
     entered, release = threading.Event(), threading.Event()
-    original = Path.write_text
+    original = tools.atomic_text
 
     def slow_write(path, text, **kwargs):
         if path.name == "same.txt" and text == "complete-content":
@@ -166,7 +166,7 @@ async def test_file_lock_serializes_aliases_and_reads_but_not_other_files(settin
             return len(text)
         return original(path, text, **kwargs)
 
-    monkeypatch.setattr(Path, "write_text", slow_write)
+    monkeypatch.setattr(tools, "atomic_text", slow_write)
     writer = asyncio.create_task(tools.write_file({"path": "same.txt", "content": "complete-content"}, {}))
     assert await asyncio.to_thread(entered.wait, 2)
     reader = asyncio.create_task(tools.read_file({"path": "folder/../same.txt"}, {}))
@@ -174,14 +174,14 @@ async def test_file_lock_serializes_aliases_and_reads_but_not_other_files(settin
     assert other["path"] == "other.txt" and not reader.done()
     release.set()
     await writer
-    assert await reader == "complete-content"
+    assert await reader == "1| complete-content"
     assert tools.file_lock(tools.path("same.txt")) is tools.file_lock(tools.path("folder/../same.txt"))
 
 
 async def test_cancelling_writer_keeps_path_locked_until_thread_finishes(settings, monkeypatch):
     tools = Builtins(settings, None)
     entered, release = threading.Event(), threading.Event()
-    original = Path.write_text
+    original = tools.atomic_text
 
     def slow_write(path, text, **kwargs):
         if text == "first":
@@ -189,11 +189,16 @@ async def test_cancelling_writer_keeps_path_locked_until_thread_finishes(setting
             assert release.wait(3)
         return original(path, text, **kwargs)
 
-    monkeypatch.setattr(Path, "write_text", slow_write)
+    monkeypatch.setattr(tools, "atomic_text", slow_write)
     first = asyncio.create_task(tools.write_file({"path": "same.txt", "content": "first"}, {}))
     assert await asyncio.to_thread(entered.wait, 2)
     first.cancel()
-    second = asyncio.create_task(tools.write_file({"path": "same.txt", "content": "second"}, {}))
+    second = asyncio.create_task(
+        tools.write_file(
+            {"path": "same.txt", "content": "second"},
+            {"read_paths": [os.path.normcase(str(tools.path("same.txt")))]},
+        )
+    )
     await asyncio.sleep(0.03)
     assert not second.done()
     release.set()

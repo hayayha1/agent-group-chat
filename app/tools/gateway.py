@@ -3,6 +3,7 @@ import asyncio
 from dataclasses import dataclass
 from app.tools.permissions import PermissionPolicy
 from app.db.models import Task, Room
+from app.tools.scope import workspace_scope, bound_scope
 
 
 class ApprovalRequired(Exception):
@@ -16,6 +17,7 @@ class Tool:
     parameters: dict
     handler: object
     policy: str = "allow"
+    direct_result: object = None
 
     def schema(self):
         return {
@@ -38,7 +40,7 @@ class ToolGateway:
         current = self.permission_policy.current_agent(agent)
         return [
             t.schema()
-            for t in self.tools.values()
+            for t in sorted(self.tools.values(), key=lambda tool: tool.name)
             if t.name in agent.allowed_tools
             and t.name in current.allowed_tools
             and t.policy != "block"
@@ -48,6 +50,15 @@ class ToolGateway:
     async def execute(self, agent, name, arguments, context=None, bypass_ask=False):
         tool = self.tools.get(name)
         current = self.permission_policy.current_agent(agent)
+        if (
+            tool
+            and not current.archived
+            and name in current.allowed_tools
+            and name not in agent.allowed_tools
+            and context
+            and context.get("restricted_chat")
+        ):
+            raise PermissionError("本轮为明确的问候或概念问答，请直接回答；真实操作请求应重新提交")
         if (
             current.archived
             or not tool
@@ -83,8 +94,20 @@ class ToolGateway:
             and self.permission_policy.readonly_shell(arguments)
         ):
             context = {**(context or {}), "reviewed_readonly": True}
-        value = tool.handler(arguments, context or {})
-        return await value if inspect.isawaitable(value) else value
+        root = (context or {}).get("workspace_root")
+        bound = bool(root)
+        if self.permission_policy.db and context and context.get("room_id"):
+            room = self.permission_policy.db.get(Room, context["room_id"])
+            bound = bool(room and room.workspace_path)
+            root = room.workspace_path if room and room.workspace_path else root
+        token = workspace_scope.set(root)
+        binding = bound_scope.set(bound)
+        try:
+            value = tool.handler(arguments, context or {})
+            return await value if inspect.isawaitable(value) else value
+        finally:
+            workspace_scope.reset(token)
+            bound_scope.reset(binding)
 
     @classmethod
     def validate(cls, schema, value, path="arguments"):

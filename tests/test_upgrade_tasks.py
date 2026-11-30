@@ -110,7 +110,7 @@ async def test_all_and_multiple_mentions_are_parallel_and_isolated(db, settings,
         }
         assert not db.get(Task, task.id).show_on_board
         for owner, messages in mock.inputs:
-            assert len(messages) == 2 and messages[-1]["content"] == "你好"
+            assert len(messages) == 3 and messages[-1]["content"] == "你好"
             assert "result" not in json.dumps(messages)
     finally:
         await orch.shutdown()

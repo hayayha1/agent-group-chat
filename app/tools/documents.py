@@ -8,7 +8,7 @@ from xml.etree import ElementTree
 MAX_FILE_BYTES = 20 * 1024 * 1024
 
 
-def read_document(path, offset=0, limit=100000):
+def read_document(path, offset=0, limit=100000, start_line=None, end_line=None, line_numbers=False):
     next_offset = offset + limit
     path = Path(path)
     if not path.is_file():
@@ -40,6 +40,26 @@ def read_document(path, offset=0, limit=100000):
         text = "\n".join("".join(p.itertext()) for p in root.iter(ns + "p"))
     else:
         try:
+            if start_line is not None or end_line is not None or (line_numbers and offset == 0):
+                if end_line is not None and end_line < (start_line or 1):
+                    raise ValueError("end_line 必须不小于 start_line")
+                lines = path.read_text(encoding="utf-8-sig").splitlines(True)
+                selected, size = [], 0
+                last = (start_line or 1) - 1
+                for index in range((start_line or 1) - 1, min(end_line or len(lines), len(lines))):
+                    value = (f"{index + 1}| " if line_numbers else "") + lines[index]
+                    if size + len(value) > limit:
+                        if not selected:
+                            selected.append(value[:limit])
+                            last = index
+                        break
+                    selected.append(value)
+                    size += len(value)
+                    last = index + 1
+                content = "".join(selected)
+                if last < len(lines):
+                    content += f"\n[共 {len(lines)} 行；下一段 start_line={max(last + 1, start_line or 1)}；超长单行可用 offset/limit 分页]"
+                return content
             with path.open(encoding="utf-8-sig") as source:
                 # Character offsets, avoiding broken multibyte characters at page boundaries.
                 source.read(offset)

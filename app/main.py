@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
 
 from app.config import Settings
+from app.db.models import Clarification
 from app.db.database import Database
 from app.db.models import (
     Agent,
@@ -38,7 +39,8 @@ from app.ws.manager import ConnectionManager
 class ChatInput(BaseModel):
     content: str = Field(min_length=1, max_length=30000)
     attachment_ids: list[str] = Field(default_factory=list, max_length=10)
-    web_search: bool = False
+    web_search: bool | None = None
+    reply_to_task_id: str | None = None
 
     @field_validator("content")
     @classmethod
@@ -62,21 +64,85 @@ class MessageRecall(BaseModel):
 
 
 class RoomInput(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    workspace_path: str = Field(default="", max_length=4096)
+    name: str | None = Field(default=None, max_length=80)
+    kind: str = "group"
+    dm_agent_id: str | None = None
     agent_ids: list[str] | None = Field(default=None, min_length=1, max_length=50)
     reply_targets: list[str] | None = Field(default=None, min_length=1, max_length=50)
     system_prompt: str = Field(default="", max_length=10000)
     web_search_enabled: bool = True
 
+    @field_validator("kind")
+    @classmethod
+    def room_kind(cls, value):
+        if value not in {"group", "dm"}:
+            raise ValueError("会话类型必须是 group 或 dm")
+        return value
+
     @field_validator("name")
     @classmethod
     def room_name(cls, value):
+        if value is None:
+            return None
+        if not value.strip():
+            raise ValueError("项目名称不能为空")
+        return value.strip()
+
+
+class RoomUpdateInput(BaseModel):
+    workspace_path: str | None = Field(default=None, max_length=4096)
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    agent_ids: list[str] | None = Field(default=None, min_length=1, max_length=50)
+    reply_targets: list[str] | None = Field(default=None, min_length=1, max_length=50)
+    system_prompt: str | None = Field(default=None, max_length=10000)
+    web_search_enabled: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def room_name(cls, value):
+        if value is None:
+            return None
         if not value.strip():
             raise ValueError("项目名称不能为空")
         return value.strip()
 
 
 class AgentInput(BaseModel):
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    avatar_key: str | None = Field(default=None, max_length=32)
+    bubble_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+    @field_validator("avatar_key")
+    @classmethod
+    def valid_avatar(cls, value):
+        if value is None:
+            return value
+        if value in {"classic-lilac", "curly-pink", "leafy-mint", "bulb-sky"}:
+            return value
+        if not value.strip() or len(value) > 16 or any(ord(c) < 32 or c in "<>/\\" for c in value):
+            raise ValueError("请选择内置头像或输入简短的文字、Emoji 标识")
+        return value
+
+    @field_validator("bubble_color")
+    @classmethod
+    def valid_color(cls, value):
+        if value is None:
+            return value
+        value = value.lower()
+        if value not in {
+            "#ece4ff",
+            "#ffe2ef",
+            "#d9f8ec",
+            "#e0ecff",
+            "#fff3d9",
+            "#f0f1f5",
+            "#fde8e9",
+            "#e6f4ea",
+        }:
+            raise ValueError("请选择预设的安全配色")
+        return value
+
     name: str = Field(min_length=1, max_length=60)
     role: str = Field(max_length=500)
     system_prompt: str = Field(min_length=1, max_length=20000)
@@ -125,6 +191,10 @@ class SearchInput(BaseModel):
     searxng_url: str = ""
 
 
+class ClarificationAnswer(BaseModel):
+    answer: str = Field(min_length=1, max_length=8000)
+
+
 def create_app(settings=None, llm=None):
     settings = settings or Settings()
     db = Database(settings.database_url)
@@ -135,6 +205,9 @@ def create_app(settings=None, llm=None):
     builtins.register(gateway)
     orchestrator = Orchestrator(db, settings, client, gateway, ws)
     register_dispatch(gateway, orchestrator)
+    from app.runtime.triggers import TriggerScheduler
+
+    scheduler = TriggerScheduler(db, orchestrator, settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -146,14 +219,19 @@ def create_app(settings=None, llm=None):
             settings.search_api_key = saved_search.value.get("api_key", "")
             settings.searxng_url = saved_search.value.get("searxng_url", "")
         await orchestrator.recover()
-        yield
-        await orchestrator.shutdown()
-        db.engine.dispose()
+        scheduler.start()
+        try:
+            yield
+        finally:
+            await scheduler.shutdown()
+            await orchestrator.shutdown()
+            db.engine.dispose()
 
     app = FastAPI(title="Multi-Agent 工作台", lifespan=lifespan)
     app.state.orchestrator = orchestrator
     app.state.db = db
     app.state.settings = settings
+    app.state.scheduler = scheduler
 
     def trusted_origin(origin, host):
         if not origin:
@@ -174,12 +252,15 @@ def create_app(settings=None, llm=None):
         if request.url.path.startswith("/api/"):
             if not trusted_origin(request.headers.get("origin"), request.headers.get("host")):
                 return JSONResponse({"detail": "请求来源不允许"}, status_code=403)
-            if request.url.path not in {"/api/health", "/api/session"} and not authorized(
-                request.headers, request.cookies
+            if (
+                not request.url.path.startswith("/api/hooks/")
+                and request.url.path not in {"/api/health", "/api/session"}
+                and not authorized(request.headers, request.cookies)
             ):
                 return JSONResponse({"detail": "请输入访问口令"}, status_code=401)
             if (
                 not settings.access_token
+                and not request.url.path.startswith("/api/hooks/")
                 and request.client
                 and request.client.host not in {"127.0.0.1", "::1", "testclient"}
             ):
@@ -195,8 +276,10 @@ def create_app(settings=None, llm=None):
         return response
 
     def room_or_404(room_id):
-        if not db.get(Room, room_id):
+        room = db.get(Room, room_id)
+        if not room:
             raise HTTPException(404, "房间不存在")
+        return room
 
     def public_agent(agent):
         return {
@@ -289,6 +372,8 @@ def create_app(settings=None, llm=None):
         for key, value in body.model_dump(
             exclude={"api_key", "clear_api_key", "image_api_key", "clear_image_api_key"}
         ).items():
+            if key in {"avatar_key", "bubble_color", "reasoning_effort"} and key not in body.model_fields_set:
+                continue
             setattr(agent, key, value)
         if body.clear_api_key:
             agent.api_key = None
@@ -341,21 +426,101 @@ def create_app(settings=None, llm=None):
 
     @app.post("/api/rooms", status_code=201)
     async def create_room(body: RoomInput):
+        from app.repo_routes import validate_workspace
+
+        workspace_path = validate_workspace(body.workspace_path, settings)
+        if body.dm_agent_id or body.kind == "dm":
+            dm_id = body.dm_agent_id or (body.agent_ids[0] if body.agent_ids else None)
+            if not dm_id:
+                raise HTTPException(422, "私聊需要指定 dm_agent_id")
+            agent = db.get(Agent, dm_id)
+            if not agent or agent.archived:
+                raise HTTPException(404, "Agent 不存在")
+            existing = next(
+                (r for r in db.list(Room, Room.kind == "dm") if r.agent_ids == [agent.id]),
+                None,
+            )
+            if existing:
+                return JSONResponse(existing.model_dump(mode="json"), status_code=200)
+            room = db.save(
+                Room(
+                    kind="dm",
+                    name=body.name or agent.name,
+                    workspace_path=workspace_path,
+                    agent_ids=[agent.id],
+                    reply_targets=[agent.id],
+                    system_prompt=body.system_prompt,
+                    web_search_enabled=body.web_search_enabled,
+                )
+            )
+            await ws.broadcast_all({"type": "rooms_updated"})
+            return room
+        if not body.name:
+            raise HTTPException(422, "项目名称不能为空")
         members = body.agent_ids or [a.id for a in db.list(Agent) if not a.archived]
         if any(not db.get(Agent, id_) or db.get(Agent, id_).archived for id_ in members):
             raise HTTPException(422, "会话包含不存在的 Agent")
         targets = body.reply_targets or (["manager"] if "manager" in members else [members[0]])
         if any(id_ not in members for id_ in targets):
             raise HTTPException(422, "默认接话对象必须是会话成员")
-        return db.save(
+        room = db.save(
             Room(
+                kind="group",
                 name=body.name.strip(),
+                workspace_path=workspace_path,
                 agent_ids=list(dict.fromkeys(members)),
                 reply_targets=list(dict.fromkeys(targets)),
                 system_prompt=body.system_prompt,
                 web_search_enabled=body.web_search_enabled,
             )
         )
+        await ws.broadcast_all({"type": "rooms_updated"})
+        return room
+
+    @app.patch("/api/rooms/{room_id}")
+    async def update_room(room_id: str, body: RoomUpdateInput):
+        room = room_or_404(room_id)
+        if body.workspace_path is not None:
+            from app.repo_routes import validate_workspace
+
+            value = validate_workspace(body.workspace_path, settings)
+            if value != room.workspace_path and any(
+                t.status not in {"done", "failed", "cancelled"}
+                for t in db.list(Task, Task.room_id == room_id)
+            ):
+                raise HTTPException(409, "请先停止当前会话的未完成任务，再更改绑定目录")
+            room.workspace_path = value
+        if room.kind == "dm":
+            if body.web_search_enabled is not None:
+                room.web_search_enabled = body.web_search_enabled
+            if body.system_prompt is not None:
+                room.system_prompt = body.system_prompt
+            if body.name is not None:
+                room.name = body.name
+        else:
+            if body.name is not None:
+                room.name = body.name
+            if body.agent_ids is not None:
+                if any(not db.get(Agent, id_) or db.get(Agent, id_).archived for id_ in body.agent_ids):
+                    raise HTTPException(422, "会话包含不存在的 Agent")
+                room.agent_ids = list(dict.fromkeys(body.agent_ids))
+            if body.reply_targets is not None:
+                members = room.agent_ids or [a.id for a in db.list(Agent) if not a.archived]
+                if any(id_ not in members for id_ in body.reply_targets):
+                    raise HTTPException(422, "默认接话对象必须是会话成员")
+                room.reply_targets = list(dict.fromkeys(body.reply_targets))
+            elif body.agent_ids is not None:
+                room.reply_targets = [id_ for id_ in room.reply_targets if id_ in room.agent_ids] or [
+                    room.agent_ids[0]
+                ]
+            if body.system_prompt is not None:
+                room.system_prompt = body.system_prompt
+            if body.web_search_enabled is not None:
+                room.web_search_enabled = body.web_search_enabled
+        saved = db.save(room)
+        await ws.broadcast(room_id, {"type": "room_updated", "room": saved.model_dump(mode="json")})
+        await ws.broadcast_all({"type": "rooms_updated"})
+        return saved
 
     @app.delete("/api/rooms/{room_id}")
     async def delete_room(room_id: str):
@@ -366,16 +531,21 @@ def create_app(settings=None, llm=None):
 
     @app.get("/api/rooms/{room_id}/state")
     async def state(room_id: str):
-        room_or_404(room_id)
+        room = room_or_404(room_id)
         tasks = db.list(Task, Task.room_id == room_id)
         ids = {task.id for task in tasks}
         return {
+            "kind": room.kind,
+            "system_prompt": room.system_prompt,
             "messages": sorted(db.list(Message, Message.room_id == room_id), key=lambda m: m.id),
             "tasks": [orchestrator.public_task(t) for t in tasks],
             "approvals": [orchestrator.public_approval(a) for a in db.list(Approval) if a.task_id in ids],
-            "reply_targets": db.get(Room, room_id).reply_targets or ["manager"],
+            "clarifications": [
+                orchestrator.public_clarification(q) for q in db.list(Clarification) if q.task_id in ids
+            ],
+            "reply_targets": room.reply_targets or ["manager"],
             "agent_ids": [a.id for a in orchestrator.room_agents(room_id)],
-            "web_search_enabled": db.get(Room, room_id).web_search_enabled,
+            "web_search_enabled": room.web_search_enabled,
             "agent_names": {a.id: a.name for a in db.list(Agent) if a.archived},
         }
 
@@ -425,7 +595,13 @@ def create_app(settings=None, llm=None):
     async def send_message(room_id: str, body: ChatInput):
         room_or_404(room_id)
         try:
-            task = await orchestrator.submit(room_id, body.content, body.attachment_ids, body.web_search)
+            task = await orchestrator.submit(
+                room_id,
+                body.content,
+                body.attachment_ids,
+                body.web_search,
+                reply_to_task_id=body.reply_to_task_id,
+            )
             return {"task_id": task.id}
         except RoomBusy as exc:
             raise HTTPException(429, str(exc)) from exc
@@ -497,12 +673,9 @@ def create_app(settings=None, llm=None):
                     raise ValueError()
             except ValueError as exc:
                 raise HTTPException(422, "请填写 SearXNG 服务地址") from exc
-        db.save(
-            AppSetting(
-                id="search",
-                value={"provider": body.provider, "api_key": key, "searxng_url": body.searxng_url},
-            )
-        )
+        saved = db.get(AppSetting, "search") or AppSetting(id="search", value={})
+        saved.value = {"provider": body.provider, "api_key": key, "searxng_url": body.searxng_url}
+        db.save(saved)
         settings.search_provider, settings.search_api_key, settings.searxng_url = (
             body.provider,
             key,
@@ -517,12 +690,65 @@ def create_app(settings=None, llm=None):
         except Exception as exc:
             raise HTTPException(502, "搜索服务暂不可用，请核对搜索源配置或网络连接。") from exc
 
+    @app.post("/api/tasks/{task_id}/cancel")
+    async def cancel_task(task_id: str):
+        task = db.get(Task, task_id)
+        if not task:
+            raise HTTPException(404, "任务不存在")
+        if task.status in {"done", "failed", "cancelled"}:
+            return {"ok": True, "cancelled_ids": [], "status": task.status}
+        ids = await orchestrator.cancel_request(task_id)
+        await orchestrator.message(
+            task.room_id,
+            "已停止任务：" + task.title,
+            sender_id=task.owner_agent,
+            msg_type="milestone",
+            task_id=task.id,
+        )
+        return {"ok": True, "cancelled_ids": sorted(ids), "status": "cancelled"}
+
+    @app.get("/api/needs-you")
+    async def needs_you():
+        items = []
+        for model, kind in [(Approval, "approval"), (Clarification, "clarification")]:
+            for decision in db.list(model, model.status == "pending"):
+                task = db.get(Task, decision.task_id)
+                if not task or task.status in {"done", "failed", "cancelled"}:
+                    continue
+                room = db.get(Room, task.room_id)
+                agent = db.get(Agent, decision.agent_id)
+                items.append(
+                    {
+                        **decision.model_dump(exclude={"snapshot"}),
+                        "kind": kind,
+                        "room_id": task.room_id,
+                        "room_name": room.name if room else "",
+                        "task_title": task.title,
+                        "agent_name": agent.name if agent else decision.agent_id,
+                        "created_at": decision.created_at or task.created_at,
+                    }
+                )
+        return sorted(items, key=lambda item: str(item["created_at"]), reverse=True)
+
     @app.get("/api/tasks/{task_id}")
     async def task_detail(task_id: str):
         task = db.get(Task, task_id)
         if not task:
             raise HTTPException(404, "任务不存在")
         return task.model_dump(exclude={"snapshot"})
+
+    @app.post("/api/clarifications/{clarification_id}/answer", status_code=202)
+    async def answer_clarification(clarification_id: str, body: ClarificationAnswer):
+        try:
+            return orchestrator.public_clarification(
+                await orchestrator.answer_clarification(clarification_id, body.answer)
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RoomBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.post("/api/approvals/{approval_id}/decide", status_code=202)
     async def decide(approval_id: str, body: Decision):
@@ -601,6 +827,11 @@ def create_app(settings=None, llm=None):
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 
+    from app.repo_routes import register_repo_routes
+    from app.trigger_routes import register_trigger_routes
+
+    register_repo_routes(app, db, settings, builtins, ws)
+    register_trigger_routes(app, db, settings, orchestrator, scheduler)
     static = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=static), name="static")
 

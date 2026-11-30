@@ -10,6 +10,12 @@ def register_dispatch(gateway, orchestrator):
             "title": TEXT,
             "instruction": TEXT,
             "depends_on": {"type": "array", "items": TEXT},
+            "context_mode": {"type": "string", "enum": ["isolated", "snapshot"]},
+            "acceptance_criteria": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {"type": "string", "minLength": 1, "maxLength": 300},
+            },
             "steps": {
                 "type": "array",
                 "maxItems": 20,
@@ -48,7 +54,15 @@ def register_dispatch(gateway, orchestrator):
             "update_step",
             "更新当前任务的一个步骤。完成后自动推进下一个步骤。",
             object_schema(
-                {"step_id": TEXT, "status": {"type": "string", "enum": ["in_progress", "done", "failed"]}}
+                {
+                    "step_id": TEXT,
+                    "status": {
+                        "type": "string",
+                        "enum": ["in_progress", "done", "failed", "blocked", "waiting"],
+                    },
+                    "reason": {"type": "string", "maxLength": 1000},
+                },
+                ["step_id", "status"],
             ),
             orchestrator.update_step,
         )

@@ -24,10 +24,15 @@ class Database:
                 "image_base_url": "VARCHAR",
                 "image_api_key": "VARCHAR",
                 "permission_mode": "VARCHAR",
+                "avatar_key": "VARCHAR",
+                "bubble_color": "VARCHAR",
+                "reasoning_effort": "VARCHAR",
                 "is_custom": "BOOLEAN NOT NULL DEFAULT 0",
                 "archived": "BOOLEAN NOT NULL DEFAULT 0",
             },
             "rooms": {
+                "workspace_path": "VARCHAR NOT NULL DEFAULT ''",
+                "kind": "VARCHAR NOT NULL DEFAULT 'group'",
                 "compacted_summary": "TEXT NOT NULL DEFAULT ''",
                 "compacted_until_msg_id": "INTEGER NOT NULL DEFAULT 0",
                 "reply_targets": "JSON NOT NULL DEFAULT '[]'",
@@ -41,13 +46,21 @@ class Database:
                 "edited_at": "DATETIME",
                 "attachments": "JSON NOT NULL DEFAULT '[]'",
             },
-            "approvals": {"scope": "VARCHAR NOT NULL DEFAULT 'once'"},
+            "approvals": {"scope": "VARCHAR NOT NULL DEFAULT 'once'", "created_at": "DATETIME"},
+            "clarifications": {"created_at": "DATETIME"},
             "tasks": {
+                "trigger_id": "VARCHAR",
+                "quiet_if_ok": "BOOLEAN NOT NULL DEFAULT 0",
+                "acceptance_criteria": "JSON NOT NULL DEFAULT '[]'",
+                "tool_receipts": "JSON NOT NULL DEFAULT '[]'",
                 "show_on_board": "BOOLEAN NOT NULL DEFAULT 1",
                 "steps": "JSON NOT NULL DEFAULT '[]'",
                 "intent": "VARCHAR NOT NULL DEFAULT 'work'",
+                "execution_mode": "VARCHAR NOT NULL DEFAULT 'workflow'",
                 "reply_in_chat": "BOOLEAN NOT NULL DEFAULT 0",
             },
+            "triggers": {},
+            "trigger_runs": {},
         }
         with self.engine.begin() as connection:
             for table, fields in additions.items():

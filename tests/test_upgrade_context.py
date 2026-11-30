@@ -60,7 +60,7 @@ async def test_manual_compaction_and_direct_worker_never_receives_summary(db, se
         worker = await orch.submit("default", "@artist isolated task")
         await until(lambda: db.get(Task, worker.id).status == "done")
         messages = client.inputs[-1][1]
-        assert len(messages) == 2 and messages[-1]["content"] == "isolated task"
+        assert len(messages) == 3 and messages[-1]["content"] == "isolated task"
         assert all("SECRET_MAIN_SUMMARY" not in m["content"] for m in messages)
     finally:
         await orch.shutdown()

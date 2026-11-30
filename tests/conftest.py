@@ -26,6 +26,7 @@ class MockLLM:
 
 @pytest.fixture
 def settings(tmp_path):
+    (tmp_path / "workspace").mkdir()
     return Settings(
         _env_file=None, database_url=f"sqlite:///{tmp_path / 'test.db'}", workspace_dir=tmp_path / "workspace"
     )

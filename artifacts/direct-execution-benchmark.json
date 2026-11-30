@@ -1,0 +1,15 @@
+{
+  "elapsed_seconds": 3.742,
+  "status": "done",
+  "tool_calls": [
+    "create_directory"
+  ],
+  "model_rounds": 1,
+  "model_milliseconds": [
+    3158
+  ],
+  "directories_verified": true,
+  "child_tasks": 0,
+  "checklist_steps": 0,
+  "approvals": 1
+}

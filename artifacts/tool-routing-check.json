@@ -1,0 +1,16 @@
+{
+  "status": "done",
+  "intent": "work",
+  "mode": "workflow",
+  "elapsed_seconds": 61.11,
+  "tools": [
+    "create_directory",
+    "web_search",
+    "write_local_file",
+    "web_fetch"
+  ],
+  "tool_error_count": 0,
+  "csv_exists": true,
+  "csv_has_bom": true,
+  "search_used": true
+}

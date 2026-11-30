@@ -28,6 +28,9 @@ class Agent(SQLModel, table=True):
     allowed_tools: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     autonomy: str = "report_after"
     permission_mode: str | None = None
+    avatar_key: str | None = None
+    bubble_color: str | None = None
+    reasoning_effort: str | None = None
     is_custom: bool = False
     archived: bool = False
 
@@ -35,7 +38,9 @@ class Agent(SQLModel, table=True):
 class Room(SQLModel, table=True):
     __tablename__ = "rooms"
     id: str = Field(default_factory=uid, primary_key=True)
+    kind: str = "group"
     name: str = "新项目"
+    workspace_path: str = ""
     compacted_summary: str = ""
     compacted_until_msg_id: int = 0
     reply_targets: list[str] = Field(default_factory=list, sa_column=Column(JSON))
@@ -99,11 +104,16 @@ class Task(SQLModel, table=True):
     status: str = "todo"
     show_on_board: bool = True
     intent: str = "work"
+    execution_mode: str = "workflow"
     reply_in_chat: bool = False
     steps: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     progress_logs: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     result: str | None = None
+    trigger_id: str | None = None
+    quiet_if_ok: bool = False
     snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    acceptance_criteria: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    tool_receipts: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
 
@@ -119,6 +129,53 @@ class Approval(SQLModel, table=True):
     scope: str = "once"
     snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
     decided_at: datetime | None = None
+    created_at: datetime = Field(default_factory=now)
+
+
+class Clarification(SQLModel, table=True):
+    __tablename__ = "clarifications"
+    id: str = Field(default_factory=uid, primary_key=True)
+    task_id: str = Field(foreign_key="tasks.id", index=True)
+    agent_id: str = Field(foreign_key="agents.id")
+    question: str
+    options: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    allow_custom: bool = True
+    context: str = ""
+    status: str = "pending"
+    answer: str | None = None
+    snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=now)
+
+
+class Trigger(SQLModel, table=True):
+    __tablename__ = "triggers"
+    id: str = Field(default_factory=uid, primary_key=True)
+    room_id: str = Field(foreign_key="rooms.id", index=True)
+    name: str
+    kind: str
+    enabled: bool = True
+    interval_seconds: int | None = None
+    cron_expr: str | None = None
+    webhook_secret: str | None = None
+    target_agent_id: str = "manager"
+    prompt_template: str
+    quiet_if_ok: bool = True
+    last_run_at: datetime | None = None
+    next_run_at: datetime | None = None
+    last_status: str = "idle"
+    last_summary: str = ""
+    last_task_id: str | None = None
+    created_at: datetime = Field(default_factory=now)
+
+
+class TriggerRun(SQLModel, table=True):
+    __tablename__ = "trigger_runs"
+    id: str = Field(default_factory=uid, primary_key=True)
+    trigger_id: str = Field(foreign_key="triggers.id", index=True)
+    task_id: str | None = None
+    status: str = "running"
+    summary: str = ""
+    created_at: datetime = Field(default_factory=now)
 
 
 class Memory(SQLModel, table=True):

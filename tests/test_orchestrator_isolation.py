@@ -116,7 +116,7 @@ async def test_parallel_isolation_approval_and_summary(db, settings, gateway, ap
         workers = [(id_, messages) for id_, messages in client.inputs if id_ != "manager"]
         assert workers and all("MAIN_HISTORY_SECRET" not in json.dumps(messages) for _, messages in workers)
         assert all(
-            len(next(messages for owner, messages in workers if owner == id_)) == 2
+            len(next(messages for owner, messages in workers if owner == id_)) == 3
             for id_ in {owner for owner, _ in workers}
         )
         await orchestrator.decide(approval.id, approved)

@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     workspace_dir: Path = Path("workspace")
     max_concurrency: int = Field(default=4, ge=1, le=64)
     max_steps: int = Field(default=24, ge=1, le=100)
+    max_workflow_steps: int = Field(default=60, ge=10, le=200)
+    in_run_compact_trigger_chars: int = Field(default=120000, ge=20000)
+    in_run_keep_recent_messages: int = Field(default=12, ge=4)
+    trigger_timezone: str = "Asia/Taipei"
+    max_tool_result_chars: int = Field(default=20000, ge=2000, le=200000)
     max_retries: int = Field(default=3, ge=0, le=10)
     request_timeout: float = Field(default=120, gt=0)
     llm_trust_env: bool = False

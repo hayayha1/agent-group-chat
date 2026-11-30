@@ -32,16 +32,16 @@ IMAGE_MODEL=你的图片模型
 - 「新建项目」可选择成员、默认接话对象、会话指令及是否允许联网。`@所有人` 只通知当前会话成员；不加 @ 延续该会话的接话对象。总管家也只能向本会话成员派单。
 - 输入框上方「上传文件」：每条消息最多 10 个附件，单文件最多 20MB。可直接发送或附带问题，成员通过 `read_file` 读取真实资料；附件按会话绑定并支持下载。UTF-8 文本、带文本层的 PDF 和 DOCX 可提取文字；扫描 PDF 需先 OCR，其他二进制文件支持保存与下载。
 - `read_file` 支持本机绝对路径（如 `D:/资料/报告.pdf`）和工作区相对路径。`offset` / `limit` 以字符为单位分段读取，单段最多 100,000 字符。读取受 Agent 工具白名单控制；`write_file` 继续仅能写工作区。Windows 网络共享、设备及数据流路径不支持。
-- 「联网搜索设置」可选择 Bing RSS、Tavily、Serper 或 SearXNG，保存密钥并测试已保存配置；立即生效且重启保留。Bing RSS 无需密钥。发送前开启「联网搜索」，本轮会要求实际搜索并附来源。会话关闭联网时，搜索和网页抓取工具都会禁用。
+- 「联网搜索设置」可选择 Bing RSS、Tavily、Serper 或 SearXNG，保存密钥并测试已保存配置；立即生效且重启保留。Bing RSS 无需密钥。发送前开启「联网搜索」，本轮会要求实际搜索并附来源。发送成功后联网按钮自动复位，避免影响下一条消息；创建目录等纯本地操作不会因为按钮开启而强制联网，`/compact` 也不会进入搜索流程。会话关闭联网时，搜索和网页抓取工具都会禁用。
 - 重复调用保护参考 DeerFlow 的调用/结果指纹策略：同参数、同结果重复 3 次提醒调整策略，达到 5 次后阻止继续重复执行并将任务标为未完成；最近 20 次结果为检测窗口。调用 id、JSON 键顺序不影响判定，结果改变视为有进展，审批恢复或重启也保留当前任务的预算。
 
-参考设计：[CircleChat](https://github.com/tashfeenahmed/circlechat) 的成员和新会话选择，以及 [DeerFlow](https://github.com/bytedance/deer-flow) 的循环检测、文件处理和上传流程；在现有 API Runner 上实现，不引入参考项目运行时。
+UI 与交互参考基线：[CircleChat 1b54f848](https://github.com/tashfeenahmed/circlechat/commit/1b54f8484fe4d42fa21faffa6131dee9b717b6a7) 的成员和新会话选择，以及 [DeerFlow](https://github.com/bytedance/deer-flow) 的循环检测、文件处理和上传流程；在现有 API Runner 上实现，不引入参考项目运行时。
 
 ## 使用
 
 - 默认与总管家交互，例如“请并行生成一张未来城市概念图、检索今日 AI 新闻，并运行 nvidia-smi 检查 GPU”。是否拆分及如何拆分由真实模型决定。
 - 点击左侧成员快捷输入 `@artist`、`@researcher` 或 `@ops`，直接派发一个独立任务。
-- 所有成员的简单问候、概念解释和普通文字问答默认走直接对话，不因点名研究员、画师或执行官而进入看板。直接对话不开放工具、规划和派单；只有明确要求检索实时资料、生成产物或执行操作时才进入工作流程。复杂任务通过 `plan_steps` 建立便签步骤，或由总管家派单预设步骤；每完成一步调用 `update_step` 实时勾选。子任务动手使用业务工具前必须有计划，未勾完的清单不会被标为成功。点击便签可查看完整记录与产物。
+- 所有成员的简单问候、概念解释和普通文字问答默认走直接对话，不因点名研究员、画师或执行官而进入看板。直接对话不开放工具、规划和派单；只有明确要求检索实时资料、生成产物或执行操作时才进入工作流程。复杂任务通过 `plan_steps` 建立便签步骤，或由总管家派单预设步骤；每完成一步调用 `update_step` 实时勾选。简单执行（如创建文件夹、读取文件）走直接工具循环，不规划、不派单、不进看板；较复杂的多阶段任务保留步骤和依赖调度，未勾完的清单不会被标为成功。点击便签可查看完整记录与产物。
 - 高风险工具在群聊展示具体参数，点击同意或拒绝后继续执行；拒绝也会回传给模型，供其正常收尾。
 - `@所有人` / `@all` 并发点名所有成员（包括总管家），每位成员在隔离上下文中独立回答并直接显示自己的消息，不由总管家代答或再追加第五条汇总。普通 `dispatch_subtasks` 工作流仍保持子任务日志不进群聊、总管家统一汇总。支持 `@所有人你好`、大小写不敏感的 `@ALL`，也可同时 `@artist @researcher` 点名。
 - 左上角创建或切换项目。不同项目隔离聊天、任务与记忆；每个项目默认最多同时处理 5 个主请求。已有任务等待审批时也能发送新需求；达到上限返回 HTTP 429。每个请求的流式消息、审批、子任务与汇总均按 task_id 绑定。
@@ -51,6 +51,21 @@ IMAGE_MODEL=你的图片模型
 - 项目列表的垃圾桶图标用于删除项目对话，确认后停止未完成请求并删除消息、任务、审批、记忆和会话授权；其他项目和工作区文件保留。删除最后一个项目会创建空白项目，多标签页自动同步，重启不会恢复已删除项目。
 - 接话对象按项目保存：`@所有人` 后不加 @ 仍由所有人回答，`@某成员` 后不加 @ 仍由该成员回答。输入框上方会显示当前接话对象。跟进消息只携带该成员先前被点名的相关对话和自己的回答，不携带其他成员回复；内部委派子任务继续使用隔离任务上下文。
 - `/docs` 提供 API 文档；`/api/health` 用于健康检查。
+
+## 工具调用与本机导出
+
+- 计划用于组织步骤，不再作为业务工具执行的硬性前置权限；已有计划仍按实际完成情况验收。仅明确的问候、概念解释等使用无工具对话。未命中固定关键词的表达仍保留已授权业务工具，避免把未知意图误报成权限拒绝。导出/转换 CSV、Excel、查找 GitHub 项目均视为真实操作；补充文件名、目录名时继承上一条尚待确认的请求。
+- `write_file` 继续只写工作区。用户指定本机绝对路径时使用 `write_local_file`，默认需审批，允许覆盖目标文件；父目录须存在，内容上限 1MB，支持 UTF-8 和带 BOM 的 UTF-8（Excel CSV 推荐后者）。写入采用临时文件替换并核实字节。Docker 模式仍禁止主机工作区外写入。
+- 选择 Tavily 后，`web_search` 使用 Tavily Search API，`web_fetch` 使用 Tavily Extract 获取正文。代理 fake-DNS 返回 198.18/15 地址时只允许远程 Extract，不直接连接该地址；私有地址、localhost 等仍然拒绝。API 密钥仅保存在本地被忽略的数据库中，不经查询接口回显。
+
+## 执行速度与调度
+
+调度参考 DeerFlow lead agent 的 [默认直接执行策略](https://github.com/bytedance/deer-flow/blob/main/backend/packages/harness/deerflow/agents/lead_agent/prompt.py)：少量工具可完成的操作直接处理，只有明确的专业、上下文隔离或并行收益才委派。当前运行时仍是本项目的 API Runner，并未直接加载 DeerFlow 官方 harness。
+
+- `create_directory` 一次接受最多 20 个路径，使用本机文件接口创建并核实，已有目录保持不变，不覆盖同名文件。仍按成员权限审批；Docker 模式只允许工作区路径。`list_directory` 可直接查看本机目录，避免 Shell 探测。
+- 模型预先获得实际操作系统、Shell、工作区、用户目录和 Windows 重定向后的桌面路径。Shell 保留必要的用户路径变量，模型密钥等环境变量仍不传入子进程。
+- 用户没给出文件夹名称时应直接询问，不先搜索资料或探测多个操作系统。简单操作不在发送前同步进行摘要压缩，保留已有摘要和原文；复杂任务与手动 `/compact` 仍可压缩。
+- 任务日志记录 `model_timing`（每轮耗时和首次正文时间），可区分模型请求开销与实际工具执行。单一目录创建在工具返回 verified=true 后直接显示真实结果（审批恢复也适用），无需第二轮模型总结；有额外交付要求的任务保留模型汇总。其他直接工具通常需要“选择工具 + 汇报结果”两次请求，实际延迟受所用服务商影响。
 
 ## 设计与权限边界
 
@@ -122,6 +137,29 @@ IMAGE_HTTP_RESULT_PATH=output.0.url
 
 ## 验证
 
+`CODEX_NEXT_STAGE_PLAN.md` 的四阶段能力已实现：
+
+- 「需要你」汇总所有项目的待审批与待澄清；在团队设置里可主动开启浏览器桌面通知。每位 Agent 可配置低/中/高思考强度，服务商不支持时自动重试一次并省略该参数。
+- System Prompt 保持静态，房间成员、环境和规范作为独立背景消息提供。复杂任务默认最多 60 步（`MAX_WORKFLOW_STEPS`），普通任务仍为 24 步；没有累计 Token 上限。
+- 长任务先折叠早期大输出，再按需生成进展摘要，保留目标和完整工具调用配对。默认 120000 字符触发，可用 `IN_RUN_COMPACT_TRIGGER_CHARS`、`IN_RUN_KEEP_RECENT_MESSAGES` 调整。
+- `read_file` 默认显示行号，支持 `start_line` / `end_line`；旧 `offset` / `limit` 仍可用。`apply_patch` 支持 Unified Diff 和 Codex 多文件补丁，先校验全部文件，再写盘；修改和删除已有文件前必须先读取。验收支持 `tests_passed:<完整命令>`。
+- 在「当前会话配置」中绑定已有本地项目目录后，原生写文件/补丁工具仅在该目录内操作；Shell 的 `cwd` 可选项目内子目录，主机 Shell 的系统权限仍遵循原有授权。Docker 模式使用默认工作区。
+- 绑定 Git 仓库后，顶栏 Git 图标可查看变更、创建快照及确认回滚。快照包含已跟踪和未忽略的新文件，使用独立临时索引，不修改用户暂存区或 HEAD；回滚前自动保存保护快照。仓库有未完成任务时须先用 `@Agent 停止`。
+- 技能支持应用目录 `skills/<name>/SKILL.md` 和项目目录 `.skills/<name>/SKILL.md`，文件使用 YAML frontmatter 的 `name`、`description`。平时只提供目录，`load_skill` 按需加载全文；输入区「技能」可插入 `/skill-name` 显式使用。
+- 顶栏时钟图标进入自动化：支持固定间隔（至少 15 秒）或五段 Cron，以及 Webhook。Cron 默认按 `Asia/Taipei` 调度，可配置 `TRIGGER_TIMEZONE`。正常结果以 `[NO_ACTION]` 或 `[OK_QUIET]` 开头时只记录巡检日志，异常会进入群聊，审批与澄清照常显示。
+- Webhook 地址为 `POST /api/hooks/<trigger-id>`，须带独立 `X-Trigger-Secret` 请求头和 JSON 数据（最多 64KB）。密钥仅在创建时显示一次，查询不回显；提示词用 `{payload}` 引用入站数据。所有触发任务遵守 Agent 工具白名单与审批，不会自动获得额外权限。
+
+本次 `CODEX_UPGRADE_PLAN.md` 的四阶段升级已实现：
+
+- 文件工具支持 `str_replace`、追加写入、已有文件读后写保护，以及有扫描上限的 `glob` / `grep`。
+- 过长工具输出自动存入工作区 `.tool_artifacts/`，模型只接收摘要和完整结果路径。可用 `MAX_TOOL_RESULT_CHARS` 调整默认 20000 字符预算。运行期间继续统计 Token 用量，不设置累计 Token 上限。
+- 步骤支持 `blocked` / `waiting` 和原因；模型提前结束时最多提醒两次。子任务默认隔离上下文，可选 `context_mode: snapshot`，并回传真实工具凭据与验收结果；自然语言验收标准标记为 `UNVERIFIED`。
+- `ask_clarification` 会暂停任务，回答后继续；`view_image` 支持 PNG/JPEG/WebP/GIF（最大 10MB），需要模型支持视觉，图片 Base64 不进入持久化检查点。
+- 输入框支持光标处 `@` 自动补全及键盘选择；发送 `@agent 停止` 可停止该成员在当前会话中的未完成任务，`@所有人 停止` 停止全部成员；私聊可直接发送「停止」。停止指令无需模型调用、不受并发名额限制，也不改变接话对象。停止不回滚已完成的文件操作。
+- 新建 Agent 可选六套角色模板、内置或文字头像、八种气泡配色。点击输入区或消息旁的「查看执行过程」可进入任务详情，顶部显示实时终端与彩色文件 Diff；主任务可继续进入子任务详情。Shell 调用才产生终端输出，str_replace 才产生文件 Diff。
+
+升级时自动补齐 SQLite 表字段，保留原有历史记录与配置。更新代码后重启后端并刷新页面即可使用。
+
 ```powershell
 uv run pytest -v
 uv run ruff check app tests --config pyproject.toml
@@ -137,6 +175,8 @@ uv run uvicorn tests.demo_server:app --host 127.0.0.1 --port 8766
 # 终端 2（需要另行安装 Playwright 及 Chromium）
 python tests/browser_smoke.py
 python tests/upgrade_browser_smoke.py
+python tests/core_upgrade_browser_smoke.py
+python tests/next_stage_browser_smoke.py
 python tests/chat_browser_smoke.py
 python tests/conversation_browser_smoke.py
 python tests/room_browser_smoke.py

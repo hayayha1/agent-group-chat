@@ -78,6 +78,7 @@ def main():
         page.locator("#prompt").fill("@manager 查询今天新闻")
         page.locator("#send").click()
         page.locator('#messages a[href="https://example.com/source"]').wait_for()
+        expect(page.locator("#web-search-toggle")).to_have_attribute("aria-pressed", "false")
         page.screenshot(path="artifacts/web-search-conversation.png", full_page=True)
         page.set_viewport_size({"width": 390, "height": 844})
         assert not page.evaluate("document.documentElement.scrollWidth > innerWidth+1")

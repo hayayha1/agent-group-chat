@@ -14,7 +14,10 @@ def main():
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("http://127.0.0.1:8766")
         page.get_by_text("实时连接", exact=True).wait_for()
-        room = page.request.post("http://127.0.0.1:8766/api/rooms", data={"name": "升级功能验证"}).json()
+        room = page.request.post(
+            "http://127.0.0.1:8766/api/rooms",
+            data={"name": "升级功能验证", "agent_ids": ["manager", "artist", "researcher", "ops"]},
+        ).json()
         page.evaluate("id => localStorage.setItem('orbit-room',id)", room["id"])
         page.reload()
         page.get_by_text("今天，我们一起完成什么？", exact=True).wait_for()
@@ -46,7 +49,7 @@ def main():
 
         page.locator(".mention-all").click()
         expect(page.locator("#prompt")).to_have_value("@所有人 ")
-        send("@所有人 请分别完成自己的任务")
+        send("@所有人 请分别调研三家供应商并整理对比报告")
         expect(page.locator(".sticky-note")).to_have_count(4)
         page.locator(".check-step.in_progress").first.wait_for()
         page.screenshot(path=str(output / "upgrade-checklist-progress.png"), full_page=True)

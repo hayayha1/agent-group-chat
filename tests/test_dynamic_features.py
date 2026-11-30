@@ -56,7 +56,7 @@ async def test_custom_agent_room_membership_lifecycle_and_restart(settings):
             task_id = sent.json()["task_id"]
             await until(lambda: app.state.db.get(Task, task_id).status == "done")
             assert app.state.db.get(Task, task_id).owner_agent == custom["id"]
-            assert "每次回答都使用中文" in llm.inputs[-1][1][0]["content"]
+            assert "每次回答都使用中文" in str(llm.inputs[-1][1])
             assert (
                 await c.post(f"/api/rooms/{room['id']}/messages", json={"content": "@artist 你好"})
             ).status_code == 422
@@ -136,6 +136,8 @@ async def test_search_configuration_saved_masked_and_room_can_disable(settings):
                 "/api/search/config", json={"provider": "tavily", "api_key": "secret-search-test"}
             )
             assert saved.status_code == 200 and "secret-search-test" not in saved.text
+            repeated = await c.put("/api/search/config", json={"provider": "tavily"})
+            assert repeated.status_code == 200 and repeated.json()["has_api_key"]
             assert "secret-search-test" not in (await c.get("/api/search/config")).text
             room = (await c.post("/api/rooms", json={"name": "离线", "web_search_enabled": False})).json()
             assert (
