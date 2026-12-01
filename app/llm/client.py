@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import random
 import logging
 
@@ -17,22 +18,48 @@ class OpenAICompatibleClient:
     def __init__(self, settings):
         self.settings = settings
         self.pool = LLMConcurrencyPool(settings.max_concurrency)
+        self._clients = {}
 
-    def provider(self, agent):
+    def _get_client(self, agent):
         key = agent.api_key or self.settings.openai_api_key
         if not key:
             raise ValueError("请先在模型设置中填写 API Key；本地兼容服务可填入 local。")
-        return AsyncOpenAI(
-            api_key=key,
-            base_url=agent.base_url or self.settings.openai_base_url,
-            timeout=self.settings.request_timeout,
-            max_retries=0,
-            http_client=httpx.AsyncClient(
-                trust_env=self.settings.llm_trust_env,
-                proxy=self.settings.llm_proxy,
-                timeout=self.settings.request_timeout,
-            ),
+        base_url = agent.base_url or self.settings.openai_base_url
+        cache_key = (
+            key,
+            base_url,
+            self.settings.llm_trust_env,
+            self.settings.llm_proxy,
+            self.settings.request_timeout,
         )
+        client = self._clients.get(cache_key)
+        if client is None:
+            client = AsyncOpenAI(
+                api_key=key,
+                base_url=base_url,
+                timeout=self.settings.request_timeout,
+                max_retries=0,
+                http_client=httpx.AsyncClient(
+                    trust_env=self.settings.llm_trust_env,
+                    proxy=self.settings.llm_proxy,
+                    timeout=self.settings.request_timeout,
+                ),
+            )
+            self._clients[cache_key] = client
+        return client
+
+    @asynccontextmanager
+    async def provider(self, agent):
+        yield self._get_client(agent)
+
+    async def aclose(self):
+        clients = list(self._clients.values())
+        self._clients.clear()
+        for client in clients:
+            try:
+                await client.close()
+            except Exception:
+                pass
 
     async def stream(self, agent, messages, tools):
         for attempt in range(self.settings.max_retries + 1):
@@ -54,10 +81,10 @@ class OpenAICompatibleClient:
                     except APIStatusError as exc:
                         if (
                             "reasoning_effort" not in options
-                            or exc.status_code != 400
+                            or exc.status_code not in {400, 422}
                             or not any(
                                 word in str(exc.body).lower()
-                                for word in ("reasoning_effort", "unsupported", "unknown parameter")
+                                for word in ("reasoning_effort", "unsupported", "unknown parameter", "invalid")
                             )
                         ):
                             raise

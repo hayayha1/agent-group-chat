@@ -47,6 +47,7 @@ class Room(SQLModel, table=True):
     agent_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     system_prompt: str = ""
     web_search_enabled: bool = True
+    permission_mode: str | None = None
     created_at: datetime = Field(default_factory=now)
 
 
@@ -114,6 +115,9 @@ class Task(SQLModel, table=True):
     snapshot: dict = Field(default_factory=dict, sa_column=Column(JSON))
     acceptance_criteria: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     tool_receipts: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+    pause_reason: str = ""
+    wait_event: dict = Field(default_factory=dict, sa_column=Column(JSON))
+    resume_count: int = 0
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
 
@@ -185,3 +189,24 @@ class Memory(SQLModel, table=True):
     agent_id: str = Field(foreign_key="agents.id")
     content: str
     created_at: datetime = Field(default_factory=now)
+
+
+class AuditSpan(SQLModel, table=True):
+    __tablename__ = "audit_spans"
+    id: str = Field(default_factory=uid, primary_key=True)
+    trace_id: str = Field(index=True)
+    room_id: str = Field(index=True)
+    task_id: str = Field(index=True)
+    parent_task_id: str | None = Field(default=None, index=True)
+    agent_id: str = Field(index=True)
+    kind: str = Field(index=True)  # llm | tool | compaction | approval | clarification | steering | task | error
+    name: str = ""
+    status: str = "ok"
+    step: int = 0
+    started_at: datetime = Field(default_factory=now, index=True)
+    ended_at: datetime = Field(default_factory=now)
+    duration_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    summary: str = ""
+    detail: dict = Field(default_factory=dict, sa_column=Column(JSON))

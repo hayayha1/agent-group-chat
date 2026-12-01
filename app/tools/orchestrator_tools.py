@@ -21,6 +21,7 @@ def register_dispatch(gateway, orchestrator):
                 "maxItems": 20,
                 "items": {"type": "string", "minLength": 1, "maxLength": 240},
             },
+            "max_steps": {"type": "integer", "minimum": 4, "maximum": 40},
         },
         ["agent_id", "title", "instruction"],
     )
@@ -65,5 +66,22 @@ def register_dispatch(gateway, orchestrator):
                 ["step_id", "status"],
             ),
             orchestrator.update_step,
+        )
+    )
+    gateway.register(
+        Tool(
+            "wait_for_event",
+            "主动挂起当前任务，等待外部事件、异步回调、定时唤醒或外部资源（如文件上传/部署/审批流）就绪后再从断点继续执行。",
+            object_schema(
+                {
+                    "event_key": {"type": "string", "minLength": 1, "maxLength": 120},
+                    "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+                    "delay_seconds": {"type": "integer", "minimum": 1, "maximum": 2592000},
+                    "wake_at": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 2592000},
+                },
+                ["event_key", "reason"],
+            ),
+            orchestrator.wait_for_event_tool,
         )
     )

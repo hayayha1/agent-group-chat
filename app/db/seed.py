@@ -47,6 +47,17 @@ FILE_GUIDANCE = """\n【共享文件调度】
 涉及修改同一批文件的任务必须使用 depends_on 建立先后依赖，串行执行，不要并发派发。
 只有处理互不重叠文件的独立任务才可并行。文件路径锁只保护单次读写，不能代替整个读改写流程的依赖关系。"""
 
+LEGACY_EFFICIENCY_GUIDANCE = """\n【高效执行与批量工具】
+减少无效模型往返：同一轮可并行发出多个独立的只读工具调用（如同时 read_file / web_search / web_fetch / grep）；
+将 update_step 与下一阶段的实际工具调用合并在同一轮返回，不要为了勾选步骤单独消耗一整轮；
+预设子任务步骤尽量控制在 2–4 个粗粒度里程碑，避免过度拆分。"""
+
+EFFICIENCY_GUIDANCE = """\n【高效执行与验收即止】
+- 减少无效模型往返：同一轮可并行发出多个独立的只读工具调用（如同时 read_file / web_search / web_fetch / grep）；将 update_step 与下一阶段的实际工具调用合并在同一轮返回，不要为了勾选步骤单独消耗一整轮。
+- 预设子任务步骤控制在 2–4 个粗粒度里程碑；轻量笔记/表格/文档类需求若用户未指定新目录，可直接输出或写入 output/，不必额外前置 create_directory。
+- 验收即止（Satisficing）：优先一次性写出完整可用版本；只修复真实报错或未满足的 acceptance_criteria，严禁在无报错的情况下反复微调风格、措辞或格式。
+- 工程与纯文档分离：纯 Markdown 笔记、方案、表格等文本交付物，用 write_file 一次写全后直接更新步骤并交付，禁止对其调用 run_shell 跑脚本检查或反复 str_replace 微调；仅编写可执行代码/脚本或用户明确要求验证时才运行终端测试。"""
+
 
 def seed(db):
     common = [
@@ -58,6 +69,7 @@ def seed(db):
         "recall",
         "plan_steps",
         "update_step",
+        "wait_for_event",
         "list_directory",
     ]
     definitions = [
@@ -166,4 +178,9 @@ def seed(db):
                 "write_file" in agent.allowed_tools or "run_shell" in agent.allowed_tools
             ):
                 agent.allowed_tools = list(dict.fromkeys([*agent.allowed_tools, "create_directory"]))
+        agent.system_prompt = agent.system_prompt.replace(LEGACY_EFFICIENCY_GUIDANCE, EFFICIENCY_GUIDANCE)
+        if "【高效执行与验收即止】" not in agent.system_prompt:
+            agent.system_prompt += EFFICIENCY_GUIDANCE
+        if "wait_for_event" not in agent.allowed_tools:
+            agent.allowed_tools = list(dict.fromkeys([*agent.allowed_tools, "wait_for_event"]))
         db.save(agent)

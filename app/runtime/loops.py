@@ -57,3 +57,42 @@ class LoopGuard:
             return False
         state["loop_warned"] = [*warned[-19:], marker]
         return True
+
+    @classmethod
+    def file_edit_warning(cls, state, threshold=5):
+        """Warn once per file path when the agent repeatedly edits the same file."""
+        edit_tools = {"write_file", "write_local_file", "str_replace"}
+        counts = Counter()
+        for message in state.get("messages", []):
+            for call in message.get("tool_calls", []):
+                name = call.get("function", {}).get("name")
+                if name not in edit_tools:
+                    continue
+                try:
+                    args = json.loads(call["function"].get("arguments", "{}"))
+                except (ValueError, TypeError):
+                    continue
+                path = str(args.get("path") or "").strip()
+                if path:
+                    counts[path] += 1
+        warned = set(state.get("file_churn_warned", []))
+        for path, count in counts.items():
+            if count >= threshold and path not in warned:
+                state["file_churn_warned"] = [*state.get("file_churn_warned", []), path]
+                return path, count
+        return None
+
+    @classmethod
+    def search_churn_warning(cls, state, threshold=8):
+        """Warn once when a run accumulates too many web_search/web_fetch calls."""
+        if state.get("search_churn_warned"):
+            return 0
+        count = 0
+        for message in state.get("messages", []):
+            for call in message.get("tool_calls", []):
+                if call.get("function", {}).get("name") in {"web_search", "web_fetch"}:
+                    count += 1
+        if count >= threshold:
+            state["search_churn_warned"] = True
+            return count
+        return 0

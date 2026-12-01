@@ -7,7 +7,12 @@ import httpx
 class SearchClient:
     def __init__(self, settings, factory=None):
         self.settings = settings
-        self.factory = factory or (lambda: httpx.AsyncClient(timeout=25, trust_env=False))
+        self.factory = factory or (
+            lambda: httpx.AsyncClient(
+                timeout=httpx.Timeout(12.0, connect=5.0),
+                trust_env=getattr(settings, "web_trust_env", False),
+            )
+        )
 
     async def extract(self, url):
         if not self.settings.search_api_key:

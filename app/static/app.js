@@ -3,7 +3,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const symbols = {manager:'✦', artist:'✿', researcher:'⌕', ops:'⌘'};
-const labels = {todo:'待开始',in_progress:'执行中',needs_you:'等待审批',done:'已完成',failed:'未完成',cancelled:'已取消'};
+const labels = {todo:'待开始',in_progress:'执行中',needs_you:'等待审批',paused:'已暂停',waiting_event:'等待事件',done:'已完成',failed:'未完成',cancelled:'已取消'};
 let agents=[], config={}, room=localStorage.getItem('orbit-room')||'default', state={messages:[],tasks:[],approvals:[]};
 let socket, reconnect, heartbeat, detailId, loading=false, generation=0, toastTimer;
 let allRooms=[], chatFilter='all', searchQuery='', sending=false, editingMessage=null, deletingRoom=null, editingRoomId=null, quotedTaskId=null;
@@ -206,7 +206,7 @@ function renderBoard(){
   }
   const list=$('tasks');list.replaceChildren();
   if(!visible.length){const empty=el('div','empty-board');empty.append(el('div','empty-icon','▤'),el('strong','','任务即将在这里展开'),el('p','','向总管家发送一个目标，\n团队的协作进度会实时呈现。'));list.append(empty);}
-  for(const status of ['needs_you','in_progress','todo','failed','done']){
+  for(const status of ['needs_you','in_progress','waiting_event','paused','todo','failed','done']){
     const group=visible.filter(t=>t.status===status);if(!group.length||(document.querySelector('.shell').dataset.view==='needs'&&status!=='needs_you'))continue;const groupNode=el('div','task-group');groupNode.dataset.status=status;list.append(groupNode);
     const label=el('div','task-group-label',labels[status]);label.append(el('span','',String(group.length)));groupNode.append(label);
     for(const task of group){
@@ -215,10 +215,19 @@ function renderBoard(){
       const steps=task.steps||[];const done=steps.filter(step=>step.status==='done').length;
       header.append(owner,el('span','note-progress',steps.length?done+'/'+steps.length:'待规划'));
       card.append(header,el('h3','',task.title));
-      if(steps.length)card.append(checklist(steps));else card.append(el('p','unplanned-note',task.status==='done'?'已完成直接答复':'执行前会先规划步骤'));
+      if(steps.length)card.append(checklist(steps));else card.append(el('p','unplanned-note',task.status==='done'?'已完成直接答复':task.pause_reason||'执行前会先规划步骤'));
+      if((status==='paused'||status==='waiting_event')&&task.pause_reason&&steps.length){
+        card.append(el('p','unplanned-note',(task.wait_event?.event_key?'['+task.wait_event.event_key+'] ':'')+task.pause_reason));
+      }
       const footer=el('div','note-footer');footer.append(el('span','task-status '+status,labels[status]));
       const cardActions=el('div','note-card-actions');
-      const quoteBtn=el('button','note-mini-btn','↩');quoteBtn.type='button';quoteBtn.title='引用到输入框补充';quoteBtn.addEventListener('click',e=>{e.stopPropagation();quoteTask(task.id);});cardActions.append(quoteBtn);
+      const quoteBtn=el('button','note-mini-btn','↩');quoteBtn.type='button';quoteBtn.title='引用到输入框补充或续跑';quoteBtn.addEventListener('click',e=>{e.stopPropagation();quoteTask(task.id);});cardActions.append(quoteBtn);
+      if(['todo','in_progress'].includes(status)){
+        const pauseBtn=el('button','note-mini-btn pause','⏸');pauseBtn.type='button';pauseBtn.title='暂停此任务（保留断点）';pauseBtn.addEventListener('click',e=>{e.stopPropagation();pauseTaskById(task.id,pauseBtn);});cardActions.append(pauseBtn);
+      }
+      if(['paused','failed','waiting_event'].includes(status)){
+        const resumeBtn=el('button','note-mini-btn resume','▶');resumeBtn.type='button';resumeBtn.title=status==='waiting_event'?'手动唤醒并继续执行':'从断点继续执行';resumeBtn.addEventListener('click',e=>{e.stopPropagation();resumeTaskById(task.id,resumeBtn);});cardActions.append(resumeBtn);
+      }
       if(!['done','failed','cancelled'].includes(status)){
         const stopBtn=el('button','note-mini-btn stop','■');stopBtn.type='button';stopBtn.title='停止此任务';stopBtn.addEventListener('click',e=>{e.stopPropagation();cancelTaskById(task.id,stopBtn);});cardActions.append(stopBtn);
       }
@@ -254,19 +263,43 @@ async function cancelTaskById(id,button){
   try{await api('/api/tasks/'+id+'/cancel',{method:'POST'});toast('已停止任务');}
   catch(e){toast(e.message);if(button)button.disabled=false;}
 }
+async function pauseTaskById(id,button){
+  if(button)button.disabled=true;
+  try{await api('/api/tasks/'+id+'/pause',json('POST',{reason:'用户手动暂停'}));toast('已暂停任务，保留断点');}
+  catch(e){toast(e.message);if(button)button.disabled=false;}
+}
+async function resumeTaskById(id,button){
+  if(button)button.disabled=true;
+  try{await api('/api/tasks/'+id+'/resume',json('POST',{}));toast('已从断点恢复执行');}
+  catch(e){toast(e.message);if(button)button.disabled=false;}
+}
 function renderActiveTasksBar(tasks){
   const bar=$('active-tasks-bar');if(!bar)return;
-  const running=tasks.filter(t=>!['done','failed','cancelled'].includes(t.status));
+  const activeOrResumable=tasks.filter(t=>!['done','cancelled'].includes(t.status)&&(t.status!=='failed'||t.can_resume));
   bar.replaceChildren();
-  if(!running.length){bar.hidden=true;return;}
-  for(const task of running){
-    const pill=el('div','task-pill'+(quotedTaskId===task.id?' quoted':'')+(task.status==='needs_you'?' waiting':''));
-    const main=el('button','task-pill-main');main.type='button';main.title='点击引用此任务补充要求';
+  if(!activeOrResumable.length){bar.hidden=true;return;}
+  for(const task of activeOrResumable.slice(0,8)){
+    const pill=el('div','task-pill'+(quotedTaskId===task.id?' quoted':'')+(task.status==='needs_you'||task.status==='waiting_event'?' waiting':'')+(task.status==='paused'||task.status==='failed'?' suspended':''));
+    const main=el('button','task-pill-main');main.type='button';main.title='点击引用此任务补充或续跑';
     main.append(avatar(task.owner_agent),el('span','task-pill-title',agentFor(task.owner_agent).name+' · '+task.title.slice(0,22)));
     main.addEventListener('click',()=>quoteTask(task.id));
-    const stop=el('button','task-pill-stop','■');stop.type='button';stop.title='停止此任务';stop.setAttribute('aria-label','停止任务：'+task.title);
-    stop.addEventListener('click',e=>{e.stopPropagation();cancelTaskById(task.id,stop);});
-    pill.append(main,stop);bar.append(pill);
+    pill.append(main);
+    if(['todo','in_progress'].includes(task.status)){
+      const pause=el('button','task-pill-stop pause','⏸');pause.type='button';pause.title='暂停任务（保留断点）';
+      pause.addEventListener('click',e=>{e.stopPropagation();pauseTaskById(task.id,pause);});
+      pill.append(pause);
+    }
+    if(['paused','failed','waiting_event'].includes(task.status)){
+      const resume=el('button','task-pill-stop resume','▶');resume.type='button';resume.title=task.status==='waiting_event'?'手动唤醒继续':'从断点继续执行';
+      resume.addEventListener('click',e=>{e.stopPropagation();resumeTaskById(task.id,resume);});
+      pill.append(resume);
+    }
+    if(!['done','failed','cancelled'].includes(task.status)){
+      const stop=el('button','task-pill-stop','■');stop.type='button';stop.title='停止此任务';stop.setAttribute('aria-label','停止任务：'+task.title);
+      stop.addEventListener('click',e=>{e.stopPropagation();cancelTaskById(task.id,stop);});
+      pill.append(stop);
+    }
+    bar.append(pill);
   }
   bar.hidden=false;
 }
@@ -284,10 +317,27 @@ function renderDetail(task){
   const headBar=el('div','detail-head-bar');
   headBar.append(el('span','task-status '+task.status,labels[task.status]));
   const qBtn=el('button','deny','↩ 引用到输入框');qBtn.type='button';qBtn.addEventListener('click',()=>{quoteTask(task.id);$('task-detail').close();});headBar.append(qBtn);
+  const tBtn=el('button','deny','📈 链路耗时');tBtn.type='button';tBtn.addEventListener('click',()=>{$('task-detail').close();if(typeof openTraceForTask==='function')openTraceForTask(task.parent_id||task.id);});headBar.append(tBtn);
+  if(['todo','in_progress'].includes(task.status)){
+    const pBtn=el('button','deny','⏸ 暂停任务');pBtn.type='button';pBtn.addEventListener('click',()=>pauseTaskById(task.id,pBtn));headBar.append(pBtn);
+  }
+  if(['paused','failed','waiting_event','cancelled'].includes(task.status)){
+    const rBtn=el('button','approve',task.status==='waiting_event'?'▶ 唤醒继续':'▶ 断点续跑');rBtn.type='button';rBtn.addEventListener('click',()=>resumeTaskById(task.id,rBtn));headBar.append(rBtn);
+  }
   if(!['done','failed','cancelled'].includes(task.status)){
     const sBtn=el('button','danger-button','■ 停止任务');sBtn.type='button';sBtn.addEventListener('click',()=>cancelTaskById(task.id,sBtn));headBar.append(sBtn);
   }
   body.replaceChildren(headBar,el('p','detail-description',task.description));
+  if(task.pause_reason||task.wait_event?.event_key){
+    const info=el('div','milestone-box');
+    const parts=[];
+    if(task.wait_event?.event_key)parts.push('等待事件 ['+task.wait_event.event_key+']（回调接口：POST /api/tasks/'+task.id+'/events）');
+    if(task.wait_event?.wake_at)parts.push('计划定时唤醒：'+task.wait_event.wake_at);
+    if(task.pause_reason)parts.push('原因：'+task.pause_reason);
+    if(task.resume_count)parts.push('已续跑 '+task.resume_count+' 次');
+    info.textContent=parts.join(' · ');
+    body.append(info);
+  }
   renderExecutionOutputs(task,body);
   if(task.steps?.length){body.append(el('h3','','任务步骤'),checklist(task.steps));}
   for(const a of state.approvals.filter(a=>a.task_id===task.id))body.append(approvalCard(a));
@@ -304,11 +354,11 @@ function handleEvent(event){
     case 'agents_updated':refreshAgents().catch(e=>toast(e.message));break;
     case 'rooms_updated':api('/api/rooms').then(rooms=>{allRooms=rooms;$('rooms').replaceChildren(...rooms.map(r=>{const option=el('option','',r.name);option.value=r.id;return option;}));$('rooms').value=room;renderRooms();renderAgents();}).catch(e=>toast(e.message));break;
     case 'room_deleted':refreshDeletedRoom(event.deleted_room_id).catch(e=>toast(e.message));break;
-    case 'room_updated':upsert(allRooms,event.room);if(event.room.id===room){state.reply_targets=event.room.reply_targets;state.web_search_enabled=event.room.web_search_enabled;state.system_prompt=event.room.system_prompt;renderAgents();renderAudience();}break;
+    case 'room_updated':upsert(allRooms,event.room);if(event.room.id===room){state.reply_targets=event.room.reply_targets;state.web_search_enabled=event.room.web_search_enabled;state.system_prompt=event.room.system_prompt;state.permission_mode=event.room.permission_mode;renderAgents();renderAudience();renderRoomPermission();}break;
     case 'permissions_updated':if($('settings').open)renderGrants();break;
     case 'message_updated':upsert(state.messages,event.message);renderMessages();renderRooms();break;
     case 'message_created': upsert(state.messages,event.message);if(event.message.msg_type==='summary'||event.message.msg_type==='approval_card'||event.message.msg_type==='milestone')streams.delete(event.message.task_id);renderMessages();renderRooms();break;
-    case 'task_updated':upsert(state.tasks,event.task);if(['done','failed','needs_you','cancelled'].includes(event.task.status)){streams.delete(event.task.id);renderMessages();}renderBoard();break;
+    case 'task_updated':upsert(state.tasks,event.task);if(['done','failed','needs_you','paused','waiting_event','cancelled'].includes(event.task.status)){streams.delete(event.task.id);renderMessages();}renderBoard();break;
     case 'clarification_created':case 'clarification_updated':state.clarifications||=[];upsert(state.clarifications,event.clarification);streams.delete(event.clarification.task_id);renderMessages();renderBoard();break;
     case 'approval_created':case 'approval_updated':upsert(state.approvals,event.approval);renderMessages();renderBoard();break;
     case 'agent_stream_delta':{if(['done','failed','cancelled'].includes(state.tasks.find(t=>t.id===event.task_id)?.status))break;const stream=streams.get(event.task_id)||{text:'',agent_id:event.agent_id};stream.text+=event.delta;streams.set(event.task_id,stream);renderMessages();break;}
@@ -320,12 +370,12 @@ function connect(myGeneration){
   socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/'+room);
   socket.onopen=async()=>{if(myGeneration!==generation)return;$('connection').classList.remove('offline');$('connection').lastElementChild.textContent='实时连接';
     const pending=[];let hydrating=true;socket.onmessage=e=>{if(myGeneration!==generation)return;const event=JSON.parse(e.data);if(hydrating)pending.push(event);else handleEvent(event);};
-    try{const data=await api('/api/rooms/'+room+'/state');if(myGeneration!==generation)return;state=data;if(typeof refreshGlobalNeeds==='function')refreshGlobalNeeds();streams.clear();renderAgents();renderMessages();renderBoard();}catch(e){toast(e.message);}finally{hydrating=false;if(myGeneration===generation)pending.forEach(handleEvent);}
+    try{const data=await api('/api/rooms/'+room+'/state');if(myGeneration!==generation)return;state=data;if(typeof refreshGlobalNeeds==='function')refreshGlobalNeeds();streams.clear();renderAgents();renderMessages();renderBoard();renderRoomPermission();}catch(e){toast(e.message);}finally{hydrating=false;if(myGeneration===generation)pending.forEach(handleEvent);}
     heartbeat=setInterval(()=>{if(socket.readyState===WebSocket.OPEN)socket.send('ping');},20000);
   };
   socket.onclose=()=>{if(myGeneration!==generation)return;clearInterval(heartbeat);$('connection').classList.add('offline');$('connection').lastElementChild.textContent='重新连接中';reconnect=setTimeout(()=>connect(myGeneration),2000);};
 }
-async function selectRoom(id){if(typeof closeMentions==='function')closeMentions();pendingAttachments=[];quotedTaskId=null;renderPendingFiles();renderQuotedTask();room=id;localStorage.setItem('orbit-room',id);renderRooms();$('rooms').value=id;$('room-title').firstChild.textContent=$('rooms').selectedOptions[0]?.textContent+' ';state={messages:[],tasks:[],approvals:[]};streams.clear();renderAgents();renderMessages();renderBoard();connect(++generation);}
+async function selectRoom(id){if(typeof closeMentions==='function')closeMentions();pendingAttachments=[];quotedTaskId=null;renderPendingFiles();renderQuotedTask();room=id;localStorage.setItem('orbit-room',id);renderRooms();$('rooms').value=id;$('room-title').firstChild.textContent=$('rooms').selectedOptions[0]?.textContent+' ';state={messages:[],tasks:[],approvals:[]};streams.clear();renderAgents();renderMessages();renderBoard();renderRoomPermission();connect(++generation);}
 async function boot(){
   if(loading)return;loading=true;
   try{[agents,config]=await Promise.all([api('/api/agents'),api('/api/config')]);renderAgents();const rooms=await api('/api/rooms');allRooms=rooms;renderRooms();$('rooms').replaceChildren(...rooms.map(r=>{const option=el('option','',r.name);option.value=r.id;return option;}));if(!rooms.some(r=>r.id===room))room=rooms[0].id;await selectRoom(room);
@@ -523,4 +573,48 @@ $('file-upload').addEventListener('change',async()=>{
 });
 $('search-form').addEventListener('submit',async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{await api('/api/search/config',json('PUT',{provider:$('search-provider').value,api_key:$('search-key').value||null,clear_api_key:$('clear-search-key').checked,searxng_url:$('searxng-url').value}));$('search-key').value='';toast('搜索配置已保存');}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $('test-search').addEventListener('click',async()=>{const button=$('test-search');button.disabled=true;$('search-test-result').textContent='正在测试已保存的搜索配置…';try{const result=await api('/api/search/test',{method:'POST'});$('search-test-result').textContent='连接成功，返回 '+result.results.length+' 条结果';}catch(e){$('search-test-result').textContent=e.message;}finally{button.disabled=false;}});
+const permLabels={ask_for_approval:'请求批准',approve_for_me:'帮我批准',full_access:'完全访问'};
+function renderRoomPermission(){
+  const btn=$('perm-button'), pop=$('perm-pop');
+  if(!btn||!pop)return;
+  const mode=state.permission_mode||currentRoom()?.permission_mode||'approve_for_me';
+  btn.textContent=permLabels[mode]||'帮我批准';
+  btn.dataset.mode=mode;
+  pop.querySelectorAll('[data-perm]').forEach(item=>{
+    const on=item.dataset.perm===mode;
+    item.classList.toggle('on',on);
+    item.setAttribute('aria-checked',String(on));
+  });
+}
+function closePermPop(){
+  const btn=$('perm-button'), pop=$('perm-pop');
+  if(pop)pop.hidden=true;
+  if(btn)btn.setAttribute('aria-expanded','false');
+}
+if($('perm-button')&&$('perm-pop')){
+  $('perm-button').addEventListener('click',e=>{
+    e.stopPropagation();
+    const pop=$('perm-pop');
+    const opening=pop.hidden;
+    pop.hidden=!opening;
+    $('perm-button').setAttribute('aria-expanded',String(opening));
+    if(opening)renderRoomPermission();
+  });
+  $('perm-pop').querySelectorAll('[data-perm]').forEach(item=>{
+    item.addEventListener('click',async e=>{
+      e.stopPropagation();
+      const mode=item.dataset.perm;
+      closePermPop();
+      try{
+        const updated=await api('/api/rooms/'+room,json('PATCH',{permission_mode:mode}));
+        upsert(allRooms,updated);
+        state.permission_mode=updated.permission_mode;
+        renderRoomPermission();
+        toast('权限已切换为：'+(permLabels[mode]||mode));
+      }catch(err){toast(err.message);}
+    });
+  });
+  document.addEventListener('click',e=>{if(!$('perm-pop').hidden&&!e.target.closest('.perm-wrap'))closePermPop();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closePermPop();});
+}
 boot();

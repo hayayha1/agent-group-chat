@@ -55,6 +55,22 @@ class Decision(BaseModel):
     scope: Literal["once", "conversation"] = "once"
 
 
+class PauseInput(BaseModel):
+    reason: str = Field(default="用户手动暂停", max_length=500)
+
+
+class ResumeInput(BaseModel):
+    instruction: str | None = Field(default=None, max_length=30000)
+    extra_steps: int = Field(default=12, ge=1, le=50)
+    force_replay_in_flight: bool = False
+
+
+class TaskEventInput(BaseModel):
+    payload: dict | list | str | int | float | bool | None = None
+    source: str = Field(default="webhook", max_length=60)
+    room_id: str | None = None
+
+
 class MessageEdit(ChatInput):
     revision: int | None = Field(default=None, ge=0)
 
@@ -72,6 +88,7 @@ class RoomInput(BaseModel):
     reply_targets: list[str] | None = Field(default=None, min_length=1, max_length=50)
     system_prompt: str = Field(default="", max_length=10000)
     web_search_enabled: bool = True
+    permission_mode: Literal["ask_for_approval", "approve_for_me", "full_access"] | None = None
 
     @field_validator("kind")
     @classmethod
@@ -97,6 +114,7 @@ class RoomUpdateInput(BaseModel):
     reply_targets: list[str] | None = Field(default=None, min_length=1, max_length=50)
     system_prompt: str | None = Field(default=None, max_length=10000)
     web_search_enabled: bool | None = None
+    permission_mode: Literal["ask_for_approval", "approve_for_me", "full_access"] | None = None
 
     @field_validator("name")
     @classmethod
@@ -109,7 +127,7 @@ class RoomUpdateInput(BaseModel):
 
 
 class AgentInput(BaseModel):
-    reasoning_effort: Literal["low", "medium", "high"] | None = None
+    reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
     avatar_key: str | None = Field(default=None, max_length=32)
     bubble_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
@@ -225,6 +243,8 @@ def create_app(settings=None, llm=None):
         finally:
             await scheduler.shutdown()
             await orchestrator.shutdown()
+            if hasattr(client, "aclose"):
+                await client.aclose()
             db.engine.dispose()
 
     app = FastAPI(title="Multi-Agent 工作台", lifespan=lifespan)
@@ -517,6 +537,8 @@ def create_app(settings=None, llm=None):
                 room.system_prompt = body.system_prompt
             if body.web_search_enabled is not None:
                 room.web_search_enabled = body.web_search_enabled
+        if body.permission_mode is not None:
+            room.permission_mode = body.permission_mode
         saved = db.save(room)
         await ws.broadcast(room_id, {"type": "room_updated", "room": saved.model_dump(mode="json")})
         await ws.broadcast_all({"type": "rooms_updated"})
@@ -546,6 +568,7 @@ def create_app(settings=None, llm=None):
             "reply_targets": room.reply_targets or ["manager"],
             "agent_ids": [a.id for a in orchestrator.room_agents(room_id)],
             "web_search_enabled": room.web_search_enabled,
+            "permission_mode": room.permission_mode,
             "agent_names": {a.id: a.name for a in db.list(Agent) if a.archived},
         }
 
@@ -637,7 +660,17 @@ def create_app(settings=None, llm=None):
 
             await builtins.file_io(target, write)
             db.save(item)
-            return {**item.model_dump(), "url": f"/api/rooms/{room_id}/attachments/{item.id}"}
+            attachment_data = {**item.model_dump(), "url": f"/api/rooms/{room_id}/attachments/{item.id}"}
+            # Auto-wake tasks suspended waiting for file/upload readiness in this room.
+            for prefix in ("upload", "file"):
+                await orchestrator.wake_by_event_key(
+                    prefix,
+                    payload={"attachment": attachment_data},
+                    room_id=room_id,
+                    source="file_upload",
+                    prefix=True,
+                )
+            return attachment_data
 
     @app.get("/api/rooms/{room_id}/attachments/{attachment_id}")
     async def download_attachment(room_id: str, attachment_id: str):
@@ -706,6 +739,55 @@ def create_app(settings=None, llm=None):
             task_id=task.id,
         )
         return {"ok": True, "cancelled_ids": sorted(ids), "status": "cancelled"}
+
+    @app.post("/api/tasks/{task_id}/pause")
+    async def pause_task(task_id: str, body: PauseInput | None = None):
+        try:
+            task = await orchestrator.pause_task(task_id, reason=(body.reason if body else "用户手动暂停"))
+            return {"ok": True, "task": orchestrator.public_task(task)}
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RoomBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/tasks/{task_id}/resume", status_code=202)
+    async def resume_task(task_id: str, body: ResumeInput | None = None):
+        try:
+            task = await orchestrator.resume_task(
+                task_id,
+                instruction=body.instruction if body else None,
+                extra_steps=body.extra_steps if body else 12,
+                force_replay_in_flight=body.force_replay_in_flight if body else False,
+            )
+            return {"ok": True, "task": orchestrator.public_task(task)}
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RoomBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/tasks/{task_id}/events", status_code=202)
+    async def deliver_task_event(task_id: str, body: TaskEventInput | None = None):
+        try:
+            task = await orchestrator.wake_task(
+                task_id,
+                payload=body.payload if body else {},
+                source=body.source if body else "webhook",
+            )
+            return {"ok": True, "task": orchestrator.public_task(task)}
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RoomBusy as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/events/{event_key:path}", status_code=202)
+    async def deliver_global_event(event_key: str, body: TaskEventInput | None = None):
+        woken = await orchestrator.wake_by_event_key(
+            event_key,
+            payload=body.payload if body else {},
+            room_id=body.room_id if body else None,
+            source=body.source if body else "webhook",
+        )
+        return {"ok": True, "event_key": event_key, "woken_task_ids": woken}
 
     @app.get("/api/needs-you")
     async def needs_you():
@@ -828,10 +910,12 @@ def create_app(settings=None, llm=None):
             await asyncio.gather(sender, return_exceptions=True)
 
     from app.repo_routes import register_repo_routes
+    from app.trace_routes import register_trace_routes
     from app.trigger_routes import register_trigger_routes
 
     register_repo_routes(app, db, settings, builtins, ws)
     register_trigger_routes(app, db, settings, orchestrator, scheduler)
+    register_trace_routes(app, orchestrator.tracer)
     static = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=static), name="static")
 

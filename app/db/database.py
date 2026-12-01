@@ -39,6 +39,7 @@ class Database:
                 "agent_ids": "JSON NOT NULL DEFAULT '[]'",
                 "system_prompt": "TEXT NOT NULL DEFAULT ''",
                 "web_search_enabled": "BOOLEAN NOT NULL DEFAULT 1",
+                "permission_mode": "VARCHAR",
             },
             "messages": {
                 "status": "VARCHAR NOT NULL DEFAULT 'active'",
@@ -58,9 +59,13 @@ class Database:
                 "intent": "VARCHAR NOT NULL DEFAULT 'work'",
                 "execution_mode": "VARCHAR NOT NULL DEFAULT 'workflow'",
                 "reply_in_chat": "BOOLEAN NOT NULL DEFAULT 0",
+                "pause_reason": "TEXT NOT NULL DEFAULT ''",
+                "wait_event": "JSON NOT NULL DEFAULT '{}'",
+                "resume_count": "INTEGER NOT NULL DEFAULT 0",
             },
             "triggers": {},
             "trigger_runs": {},
+            "audit_spans": {},
         }
         with self.engine.begin() as connection:
             for table, fields in additions.items():

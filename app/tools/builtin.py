@@ -2,6 +2,7 @@ import asyncio
 import base64
 import ipaddress
 import os
+import re
 import socket
 from pathlib import Path
 from urllib.parse import urlparse
@@ -288,15 +289,34 @@ class Builtins(FileOperations):
         ):
             raise PermissionError("禁止访问本机、内网或保留地址")
 
+    @staticmethod
+    def clean_html(text, content_type=""):
+        ct = (content_type or "").lower()
+        sample = text[:512].lstrip().lower()
+        if "xml" in ct or "rss" in ct or sample.startswith("<?xml") or sample.startswith("<rss"):
+            return text
+        if "html" not in ct and not (
+            sample.startswith("<!doctype html") or "<html" in sample or "<body" in sample
+        ):
+            return text
+        cleaned = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+        cleaned = re.sub(r"<(script|style|noscript|svg)\b[^>]*>.*?</\1>", " ", cleaned, flags=re.I | re.S)
+        cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+        cleaned = re.sub(r"[ \t\r\f\v]+", " ", cleaned)
+        cleaned = re.sub(r"\n\s*\n+", "\n", cleaned)
+        return cleaned.strip()
+
     async def web_fetch(self, args, _):
         url = args["url"]
         if self.settings.search_provider == "tavily" and self.settings.search_api_key:
             # Under proxy fake-DNS, use remote extraction rather than connecting to a reserved IP.
             await self.public_url(url, allow_proxy_dns=True)
             return await SearchClient(self.settings).extract(url)
-        async with httpx.AsyncClient(timeout=25, trust_env=False) as client:
+        timeout = httpx.Timeout(12.0, connect=5.0)
+        trust_env = getattr(self.settings, "web_trust_env", False)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=trust_env) as client:
             for _ in range(5):
-                await self.public_url(url)
+                await self.public_url(url, allow_proxy_dns=trust_env)
                 async with client.stream(
                     "GET", url, headers={"User-Agent": "AgentWorkbench/0.1"}
                 ) as response:
@@ -309,9 +329,11 @@ class Builtins(FileOperations):
                         data.extend(part)
                         if len(data) >= 200_000:
                             break
+                    raw = data.decode("utf-8", errors="replace")
+                    cleaned = self.clean_html(raw, response.headers.get("content-type", ""))
                     return {
                         "url": str(response.url),
-                        "content": data.decode("utf-8", errors="replace")[:40_000],
+                        "content": cleaned[:8_000],
                     }
         raise ValueError("网页重定向次数过多")
 

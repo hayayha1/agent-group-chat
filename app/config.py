@@ -29,17 +29,19 @@ class Settings(BaseSettings):
     shell_docker_image: str = "python:3.12-slim"
     database_url: str = "sqlite:///data/workbench.db"
     workspace_dir: Path = Path("workspace")
-    max_concurrency: int = Field(default=4, ge=1, le=64)
+    max_concurrency: int = Field(default=8, ge=1, le=64)
     max_steps: int = Field(default=24, ge=1, le=100)
     max_workflow_steps: int = Field(default=60, ge=10, le=200)
+    max_subtask_steps: int = Field(default=16, ge=4, le=100)
     in_run_compact_trigger_chars: int = Field(default=120000, ge=20000)
-    in_run_keep_recent_messages: int = Field(default=12, ge=4)
+    in_run_keep_recent_messages: int = Field(default=10, ge=4)
     trigger_timezone: str = "Asia/Taipei"
-    max_tool_result_chars: int = Field(default=20000, ge=2000, le=200000)
+    max_tool_result_chars: int = Field(default=10000, ge=2000, le=200000)
     max_retries: int = Field(default=3, ge=0, le=10)
     request_timeout: float = Field(default=120, gt=0)
     llm_trust_env: bool = False
     llm_proxy: str | None = None
+    web_trust_env: bool = False
     shell_timeout: float = Field(default=60, gt=0)
     access_token: str = ""
     allowed_origins: str = ""

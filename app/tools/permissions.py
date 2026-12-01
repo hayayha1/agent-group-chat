@@ -1,6 +1,8 @@
 import re
 
-from app.db.models import Agent, ConversationGrant
+from app.db.models import Agent, ConversationGrant, Room
+
+META_TOOLS = {"plan_steps", "update_step", "ask_clarification", "dispatch_subtasks"}
 
 
 class PermissionPolicy:
@@ -30,6 +32,16 @@ class PermissionPolicy:
             )
         ):
             return False
+        room = self.db.get(Room, room_id) if (self.db and room_id) else None
+        room_mode = room.permission_mode if room else None
+        if room_mode == "full_access":
+            return False
+        if room_mode == "ask_for_approval":
+            return tool.name not in META_TOOLS
+        if room_mode == "approve_for_me":
+            if tool.name == "run_shell" and self.readonly_shell(arguments):
+                return False
+            return tool.policy == "ask"
         mode = agent.permission_mode
         if mode == "full_access":
             return False

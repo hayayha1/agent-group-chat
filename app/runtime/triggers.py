@@ -50,6 +50,24 @@ class TriggerScheduler:
 
     async def tick(self, at=None):
         at = aware(at or now())
+        # Wake any long-running tasks suspended in waiting_event whose wake_at has arrived.
+        for task in self.db.list(Task, Task.status == "waiting_event"):
+            wake_at_raw = (task.wait_event or {}).get("wake_at")
+            if not wake_at_raw:
+                continue
+            try:
+                wake_at = aware(datetime.fromisoformat(str(wake_at_raw).replace("Z", "+00:00")))
+            except ValueError:
+                continue
+            if wake_at <= at:
+                try:
+                    await self.orchestrator.wake_task(
+                        task.id,
+                        payload={"trigger": "scheduled_wakeup", "scheduled_for": wake_at_raw},
+                        source="scheduler",
+                    )
+                except Exception:
+                    pass
         for trigger in self.db.list(Trigger):
             active = self.db.get(Task, trigger.last_task_id) if trigger.last_task_id else None
             if active and active.status not in {"done", "failed", "cancelled"}:

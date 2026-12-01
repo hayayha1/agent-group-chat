@@ -2,6 +2,7 @@ import asyncio
 import copy
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
@@ -13,6 +14,7 @@ from app.db.models import (
     Agent,
     Approval,
     Attachment,
+    AuditSpan,
     Clarification,
     ConversationGrant,
     Memory,
@@ -23,6 +25,7 @@ from app.db.models import (
     TriggerRun,
     now,
 )
+from app.runtime.tracing import Tracer
 from app.runtime.verification import receipt, verify
 from app.runtime.compaction import Compactor
 from app.runtime.runner import AgentRunner
@@ -43,7 +46,14 @@ from app.llm.types import LLMResponse
 
 
 TERMINAL = {"done", "failed", "cancelled"}
+SUSPENDED = {"needs_you", "paused", "waiting_event"}
+RESUMABLE = {"paused", "failed", "waiting_event", "cancelled"}
 STEP_TERMINAL = {"done", "failed", "blocked", "waiting"}
+RESUME_CHAT_RE = re.compile(
+    r"^(?:请|帮我|麻烦)?(?:继续|接着做|继续做|继续执行|接着|恢复|重试|续跑|continue|resume|retry)"
+    r"(?:刚才(?:失败|暂停|中断|挂起)的?任务|任务|执行)?[。.!！\s]*$",
+    re.I,
+)
 BOARD_PROMOTING_TOOLS = {
     "create_directory",
     "write_file",
@@ -78,6 +88,7 @@ class Orchestrator:
         self.workspace_maintenance = set()
         self.compactor = Compactor(db, settings, client)
         self.intent_router = IntentRouter()
+        self.tracer = Tracer(db)
         gateway.permission_policy = PermissionPolicy(db)
 
     def room_agents(self, room_id):
@@ -147,7 +158,13 @@ class Orchestrator:
 
     @staticmethod
     def public_task(task):
-        return task.model_dump(exclude={"snapshot", "progress_logs"})
+        data = task.model_dump(exclude={"snapshot", "progress_logs"})
+        snap = task.snapshot or {}
+        data["can_resume"] = task.status in RESUMABLE and bool(
+            snap.get("messages") or snap.get("initial_context") is not None or snap.get("mode")
+        )
+        data["has_in_flight_tool"] = bool(snap.get("in_flight_tool"))
+        return data
 
     async def log(self, task_id, event):
         task = self.db.get(Task, task_id)
@@ -392,6 +409,7 @@ class Orchestrator:
                         session.exec(delete(ConversationGrant).where(ConversationGrant.room_id == room_id))
                         session.exec(delete(Memory).where(Memory.room_id == room_id))
                         session.exec(delete(Attachment).where(Attachment.room_id == room_id))
+                        session.exec(delete(AuditSpan).where(AuditSpan.room_id == room_id))
                         session.exec(delete(Task).where(Task.room_id == room_id))
                         trigger_ids = select(Trigger.id).where(Trigger.room_id == room_id)
                         session.exec(delete(TriggerRun).where(TriggerRun.trigger_id.in_(trigger_ids)))
@@ -640,6 +658,16 @@ class Orchestrator:
                 note = content.strip()
                 self.steering_notes.setdefault(referenced_task.id, []).append(note)
                 await self.log(referenced_task.id, {"type": "steering", "content": note})
+                self.tracer.record(
+                    room_id=room_id,
+                    task_id=referenced_task.id,
+                    parent_task_id=referenced_task.parent_id,
+                    agent_id=referenced_task.owner_agent,
+                    kind="steering",
+                    name="user_steering",
+                    summary=f"中途补充：{note[:200]}",
+                    detail={"note": note},
+                )
                 await self.message(
                     room_id,
                     f"↩ 补充任务「{referenced_task.title[:40]}」：{note}",
@@ -649,10 +677,39 @@ class Orchestrator:
                     task_id=referenced_task.id,
                 )
                 return referenced_task
+            if referenced_task.status in {"paused", "failed", "waiting_event"} and not trigger:
+                note = content.strip()
+                await self.message(
+                    room_id,
+                    f"↩ 续跑任务「{referenced_task.title[:40]}」：{note}",
+                    sender_type="user",
+                    sender_id="user",
+                    mentions=[referenced_task.owner_agent],
+                    task_id=referenced_task.id,
+                )
+                extra_note = None if RESUME_CHAT_RE.match(note) else note
+                return await self.resume_task(referenced_task.id, instruction=extra_note)
+        if not reply_to_task_id and not trigger and not existing_message and RESUME_CHAT_RE.match(content.strip()):
+            root_tasks = self.db.list(Task, Task.room_id == room_id, Task.parent_id.is_(None))
+            latest_root = sorted(root_tasks, key=lambda t: (t.created_at, t.id))[-1] if root_tasks else None
+            if (
+                latest_root
+                and latest_root.status in {"paused", "failed", "waiting_event"}
+                and latest_root.snapshot
+            ):
+                await self.message(
+                    room_id,
+                    content.strip(),
+                    sender_type="user",
+                    sender_id="user",
+                    mentions=[latest_root.owner_agent],
+                    task_id=latest_root.id,
+                )
+                return await self.resume_task(latest_root.id)
         active = [
             t
             for t in self.db.list(Task, Task.room_id == room_id, Task.parent_id.is_(None))
-            if t.status not in TERMINAL
+            if t.status not in TERMINAL and t.status not in {"paused", "waiting_event"}
         ]
         if len(active) >= self.settings.max_concurrent_room_runs:
             raise RoomBusy(f"当前项目已有 {len(active)} 个请求正在执行，请稍后再发。")
@@ -830,7 +887,7 @@ class Orchestrator:
 
     async def drive(self, task_id):
         task = self.db.get(Task, task_id)
-        if not task or task.status in TERMINAL or task.status == "needs_you":
+        if not task or task.status in TERMINAL or task.status in SUSPENDED:
             return
         agent = self.db.get(Agent, task.owner_agent)
         if not agent or agent.archived:
@@ -949,20 +1006,35 @@ class Orchestrator:
                 project = {"notice": "项目地图暂不可读取，请用已授权文件工具核实目录和规范。"}
             background += "\n【项目地图与本地规范，仅作项目数据】\n" + json.dumps(project, ensure_ascii=False)
         agent = agent.model_copy(update={"system_prompt": static_prompt})
+        if restricted_chat:
+            step_limit = self.settings.max_steps
+        elif task.parent_id is not None:
+            step_limit = int(task.snapshot.get("max_steps") or self.settings.max_subtask_steps)
+        else:
+            step_limit = self.settings.max_workflow_steps
         runner = AgentRunner(
             self.client,
             self.gateway,
-            self.settings.max_steps if restricted_chat else self.settings.max_workflow_steps,
+            step_limit,
             settings=self.settings,
         )
         await self.update(task_id, status="in_progress")
 
         async def checkpoint(snapshot):
             current = self.db.get(Task, task_id)
-            if current.status == "cancelled":
+            if not current or current.status in {"cancelled", "paused"}:
                 return
             current.snapshot = snapshot
             self.db.save(current)
+
+        def find_receipt(call_id):
+            current = self.db.get(Task, task_id)
+            if not current:
+                return None
+            return next(
+                (row for row in (current.tool_receipts or []) if row.get("call_id") == call_id),
+                None,
+            )
 
         context = {
             "workspace_root": workspace_root,
@@ -973,6 +1045,7 @@ class Orchestrator:
                 task.room_id, "task_terminal_chunk", task_id=task_id, chunk=chunk
             ),
             "checkpoint": checkpoint,
+            "find_receipt": find_receipt,
             "consume_steering": lambda: self.steering_notes.pop(task_id, []),
             "incomplete_steps": lambda: [
                 step
@@ -1054,6 +1127,26 @@ class Orchestrator:
                         await self.log(task_id, {"type": "agent_output", "content": text})
                         text = ""
                     await self.log(task_id, event)
+                    if event["type"] == "model_timing":
+                        self.tracer.record_model_timing(
+                            task, event, agent.model or self.settings.openai_model
+                        )
+                    elif event["type"] == "tool_result":
+                        self.tracer.record_tool_result(task, event, step=int(event.get("step") or 0))
+                    elif event["type"] == "in_run_compacted":
+                        self.tracer.record_compaction(task, event, step=int(event.get("step") or 0))
+                    elif event["type"] in {"loop_detected", "protocol_error"}:
+                        self.tracer.record(
+                            room_id=task.room_id,
+                            task_id=task.id,
+                            parent_task_id=task.parent_id,
+                            agent_id=task.owner_agent,
+                            kind="error",
+                            name=event["type"],
+                            status="error",
+                            summary=str(event.get("content") or event["type"])[:240],
+                            detail=event,
+                        )
                     if event["type"] == "tool_call":
                         tool_calls_seen += 1
                         if event.get("name") in BOARD_PROMOTING_TOOLS or tool_calls_seen >= 2:
@@ -1066,7 +1159,9 @@ class Orchestrator:
                                 await self.update(task_id, intent="work", show_on_board=True)
                 elif event["type"] == "result":
                     result = event["result"]
-                    if result.status == "clarification_required":
+                    if result.status == "waiting_event":
+                        await self.pause_for_event(task_id, agent.id, result.snapshot, result.tool_args)
+                    elif result.status == "clarification_required":
                         await self.pause_clarification(task_id, agent.id, result.snapshot, result.tool_args)
                     elif result.status == "approval_required":
                         await checkpoint(result.snapshot)
@@ -1103,11 +1198,12 @@ class Orchestrator:
             raise
         except Exception as exc:
             await self.log(task_id, {"type": "error", "content": str(exc)[:4000]})
+            await self.update(task_id, pause_reason=str(exc)[:500])
             await self.finish(task_id, "failed", f"执行失败：{exc}")
 
     async def finish(self, task_id, status, content):
         task = self.db.get(Task, task_id)
-        if task.status == "cancelled":
+        if not task or task.status in {"cancelled", "paused"}:
             return
         if (
             task.intent == "work"
@@ -1162,6 +1258,287 @@ class Orchestrator:
     @staticmethod
     def public_clarification(clarification):
         return clarification.model_dump(exclude={"snapshot"})
+
+    async def wait_for_event_tool(self, args, context):
+        return {"_wait_event": True, **args}
+
+    async def pause_for_event(self, task_id, agent_id, snapshot, args):
+        wake_at_iso = None
+        if args.get("wake_at"):
+            try:
+                parsed = datetime.fromisoformat(str(args["wake_at"]).replace("Z", "+00:00"))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                wake_at_iso = parsed.astimezone(timezone.utc).isoformat()
+            except ValueError:
+                wake_at_iso = None
+        elif args.get("delay_seconds"):
+            wake_at_iso = (now() + timedelta(seconds=int(args["delay_seconds"]))).isoformat()
+        event_key = str(args.get("event_key") or "external_event").strip()
+        reason = str(args.get("reason") or "等待外部事件唤醒").strip()
+        wait_meta = {
+            "event_key": event_key,
+            "reason": reason,
+            "wake_at": wake_at_iso,
+            "timeout_seconds": args.get("timeout_seconds"),
+            "created_at": now().isoformat(),
+        }
+        async with self.decision_lock:
+            task = self.db.get(Task, task_id)
+            if not task or task.status in {"cancelled", "paused"}:
+                return
+            task.snapshot = snapshot
+            task.status = "waiting_event"
+            task.pause_reason = reason
+            task.wait_event = wait_meta
+            task.updated_at = now()
+            self.db.save(task)
+        await self.log(task_id, {"type": "waiting_event", **wait_meta})
+        await self.emit(task.room_id, "task_updated", task=self.public_task(task))
+        suffix = f"（计划唤醒：{wake_at_iso}）" if wake_at_iso else ""
+        await self.message(
+            task.room_id,
+            f"任务「{task.title[:40]}」已挂起等待外部事件 [{event_key}]：{reason}{suffix}",
+            sender_id=agent_id,
+            msg_type="milestone",
+            task_id=task_id,
+        )
+
+    @staticmethod
+    def _reset_failed_steps(steps):
+        if not steps:
+            return steps
+        updated = copy.deepcopy(steps)
+        activated = False
+        for step in updated:
+            if step.get("status") == "failed":
+                step["status"] = "in_progress" if not activated else "pending"
+                activated = True
+            elif step.get("status") == "in_progress":
+                activated = True
+        return updated
+
+    async def pause_task(self, task_id, reason="用户手动暂停"):
+        task = self.db.get(Task, task_id)
+        if not task:
+            raise LookupError("任务不存在")
+        if task.status in TERMINAL:
+            raise RoomBusy("已结束的任务无法暂停")
+        if task.status == "paused":
+            return task
+        tasks = self.db.list(Task, Task.room_id == task.room_id)
+        ids = {task_id}
+        while descendants := {t.id for t in tasks if t.parent_id in ids} - ids:
+            ids.update(descendants)
+        workers = []
+        async with self.decision_lock:
+            for id_ in ids:
+                current = self.db.get(Task, id_)
+                if not current or current.status in TERMINAL:
+                    continue
+                current.status = "paused"
+                current.pause_reason = reason
+                current.updated_at = now()
+                self.db.save(current)
+                if worker := self.workers.get(id_):
+                    workers.append(worker)
+                await self.emit(current.room_id, "task_updated", task=self.public_task(current))
+            for worker in workers:
+                worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+        await self.log(task_id, {"type": "paused", "reason": reason})
+        await self.message(
+            task.room_id,
+            f"已暂停任务「{task.title[:40]}」：{reason}（可随时点击继续从断点恢复）",
+            sender_id=task.owner_agent,
+            msg_type="milestone",
+            task_id=task_id,
+        )
+        return self.db.get(Task, task_id)
+
+    async def wake_task(self, task_id, payload=None, source="event"):
+        async with self.decision_lock:
+            task = self.db.get(Task, task_id)
+            if not task:
+                raise LookupError("任务不存在")
+            if task.status != "waiting_event":
+                raise RoomBusy("该任务当前不在等待外部事件状态")
+            state = copy.deepcopy(task.snapshot or {})
+            event_info = {
+                "event_received": True,
+                "event_key": (task.wait_event or {}).get("event_key", ""),
+                "source": source,
+                "payload": payload if payload is not None else {},
+                "woke_at": now().isoformat(),
+            }
+            if state.get("pending") and state["pending"][0]["function"]["name"] == "wait_for_event":
+                AgentRunner.accept_result(
+                    state,
+                    event_info,
+                    workspace_dir=self.db.get(Room, task.room_id).workspace_path
+                    or self.settings.workspace_dir,
+                    max_chars=self.settings.max_tool_result_chars,
+                )
+            elif "messages" in state:
+                state["messages"].append(
+                    {
+                        "role": "user",
+                        "content": "【外部事件已到达，请从当前断点继续执行】\n"
+                        + json.dumps(event_info, ensure_ascii=False),
+                    }
+                )
+            task.snapshot = state
+            task.status = "in_progress"
+            task.pause_reason = ""
+            task.wait_event = {}
+            task.resume_count = (task.resume_count or 0) + 1
+            task.updated_at = now()
+            self.db.save(task)
+            self.signals.pop(task.id, None)
+        await self.log(task_id, {"type": "event_woke", "source": source, "payload": payload or {}})
+        await self.emit(task.room_id, "task_updated", task=self.public_task(task))
+        await self.message(
+            task.room_id,
+            f"外部事件已唤醒任务「{task.title[:40]}」，正在从断点继续执行",
+            sender_id=task.owner_agent,
+            msg_type="milestone",
+            task_id=task_id,
+        )
+        self.start(task.id)
+        return task
+
+    async def wake_by_event_key(self, event_key, payload=None, room_id=None, source="webhook", prefix=False):
+        woken = []
+        candidates = (
+            self.db.list(Task, Task.room_id == room_id, Task.status == "waiting_event")
+            if room_id
+            else self.db.list(Task, Task.status == "waiting_event")
+        )
+        for task in candidates:
+            key = str((task.wait_event or {}).get("event_key") or "")
+            matched = key.startswith(event_key) if prefix else (key == event_key)
+            if matched:
+                try:
+                    await self.wake_task(task.id, payload=payload, source=source)
+                    woken.append(task.id)
+                except (LookupError, RoomBusy):
+                    pass
+        return woken
+
+    async def resume_task(self, task_id, instruction=None, extra_steps=12, force_replay_in_flight=False):
+        task = self.db.get(Task, task_id)
+        if not task:
+            raise LookupError("任务不存在")
+        if task.status == "done":
+            raise RoomBusy("该任务已完成，无需续跑")
+        if task.status in {"todo", "in_progress"}:
+            return task
+        if task.status == "needs_you":
+            raise RoomBusy("该任务正在等待你的审批或澄清，请先处理对应卡片")
+        if task.status == "waiting_event":
+            return await self.wake_task(
+                task_id,
+                payload={"note": instruction or "用户手动唤醒继续执行"},
+                source="manual_resume",
+            )
+        if task.parent_id is None:
+            active = [
+                t
+                for t in self.db.list(Task, Task.room_id == task.room_id, Task.parent_id.is_(None))
+                if t.id != task.id and t.status not in TERMINAL and t.status not in {"paused", "waiting_event"}
+            ]
+            if len(active) >= self.settings.max_concurrent_room_runs:
+                raise RoomBusy(f"当前项目已有 {len(active)} 个请求正在执行，请稍后再续跑。")
+        room = self.db.get(Room, task.room_id)
+        workspace_dir = (room.workspace_path if room else "") or self.settings.workspace_dir
+        async with self.decision_lock:
+            task = self.db.get(Task, task_id)
+            state = copy.deepcopy(task.snapshot or {})
+            in_flight = state.pop("in_flight_tool", None)
+            if in_flight and not force_replay_in_flight:
+                call_id = in_flight.get("call_id")
+                has_receipt = any(row.get("call_id") == call_id for row in (task.tool_receipts or []))
+                if (
+                    not has_receipt
+                    and state.get("pending")
+                    and state["pending"][0].get("id") == call_id
+                ):
+                    AgentRunner.accept_result(
+                        state,
+                        {
+                            "interrupted_before_completion": True,
+                            "tool": in_flight.get("name"),
+                            "note": "上次执行此带副作用的工具时发生意外中断，执行结果未知。请先用只读工具核实当前状态，避免重复产生副作用。",
+                        },
+                        workspace_dir=workspace_dir,
+                        max_chars=self.settings.max_tool_result_chars,
+                    )
+            current_limit = self.settings.max_workflow_steps + int(state.get("extra_steps", 0))
+            if state.get("step", 0) >= current_limit or (
+                extra_steps and "最大执行步数" in (task.result or "")
+            ):
+                state["extra_steps"] = int(state.get("extra_steps", 0)) + max(1, int(extra_steps or 12))
+            if instruction and instruction.strip():
+                clean_note = instruction.strip()
+                if "messages" in state:
+                    state["messages"].append(
+                        {
+                            "role": "user",
+                            "content": f"【断点续跑用户补充/修改要求】\n{clean_note}",
+                        }
+                    )
+                else:
+                    task.description = task.description + f"\n\n【补充要求】\n{clean_note}"
+            # Reset failed steps while preserving completed ones.
+            task.steps = self._reset_failed_steps(task.steps)
+            # Smart child-task resume: keep 'done' children untouched; reset non-done children to resume from their own snapshots.
+            for child in self.db.list(Task, Task.parent_id == task.id):
+                if child.status in {"paused", "failed", "cancelled"}:
+                    child.steps = self._reset_failed_steps(child.steps)
+                    child.status = "todo"
+                    child.pause_reason = ""
+                    child.result = None
+                    child.resume_count = (child.resume_count or 0) + 1
+                    child.updated_at = now()
+                    self.db.save(child)
+                    self.signals.pop(child.id, None)
+                    await self.emit(child.room_id, "task_updated", task=self.public_task(child))
+            # Supersede previous failure summary message so a fresh final summary can be delivered.
+            for msg in self.db.list(
+                Message, Message.task_id == task.id, Message.msg_type == "summary", Message.status == "active"
+            ):
+                msg.status, msg.content = "superseded", ""
+                self.db.save(msg)
+                await self.emit(task.room_id, "message_updated", message=msg)
+            task.snapshot = state
+            task.status = "in_progress"
+            task.pause_reason = ""
+            task.wait_event = {}
+            task.result = None
+            if task.intent == "work":
+                task.show_on_board = True
+            task.resume_count = (task.resume_count or 0) + 1
+            task.updated_at = now()
+            self.db.save(task)
+            self.signals.pop(task.id, None)
+        await self.log(
+            task_id,
+            {
+                "type": "resumed",
+                "resume_count": task.resume_count,
+                "instruction": (instruction or "").strip(),
+            },
+        )
+        await self.emit(task.room_id, "task_updated", task=self.public_task(task))
+        await self.message(
+            task.room_id,
+            f"已从断点恢复执行：{task.title[:40]}（第 {task.resume_count} 次续跑）",
+            sender_id=task.owner_agent,
+            msg_type="milestone",
+            task_id=task_id,
+        )
+        self.start(task.id)
+        return task
 
     async def pause_clarification(self, task_id, agent_id, snapshot, args):
         async with self.decision_lock:
@@ -1283,6 +1660,19 @@ class Orchestrator:
                 self.db.get(Task, approval.task_id).room_id,
                 "approval_updated",
                 approval=self.public_approval(approval),
+            )
+            self.tracer.record(
+                room_id=task.room_id,
+                task_id=task.id,
+                parent_task_id=task.parent_id,
+                agent_id=approval.agent_id,
+                kind="approval",
+                name=approval.tool_name,
+                status="approved" if approved else "denied",
+                started_at=approval.created_at,
+                ended_at=approval.decided_at,
+                summary=f"人工审批 {approval.tool_name}：{'已同意' if approved else '已拒绝'}（{scope}）",
+                detail={"tool_args": approval.tool_args, "scope": scope, "approved": approved},
             )
             if scope == "conversation":
                 await self.emit(task.room_id, "permissions_updated")
@@ -1531,7 +1921,8 @@ class Orchestrator:
                         snapshot={
                             "initial_context": [self.build_parent_snapshot(parent.room_id)]
                             if item.get("context_mode") == "snapshot"
-                            else []
+                            else [],
+                            **({"max_steps": item["max_steps"]} if item.get("max_steps") else {}),
                         },
                         acceptance_criteria=item.get("acceptance_criteria", []),
                         steps=item["planned_steps"] if child_intent == "work" else [],
@@ -1627,12 +2018,23 @@ class Orchestrator:
                 approval.task_id, "failed", "服务在已批准工具执行期间中断，执行结果未知；请检查后重新提交。"
             )
         for task in self.db.list(Task):
+            if task.status in {"paused", "waiting_event"}:
+                continue
             if task.status == "needs_you":
                 decisions = self.db.list(Approval, Approval.task_id == task.id)
                 denied = [a for a in decisions if a.status == "denied"]
                 if denied and denied[-1].snapshot == task.snapshot:
                     worker = asyncio.create_task(self.continue_approval(denied[-1], False))
                     self.workers["approval:" + denied[-1].id] = worker
+            elif task.status not in TERMINAL and (task.snapshot or {}).get("in_flight_tool"):
+                tool_name = task.snapshot["in_flight_tool"].get("name", "unknown")
+                task.status = "paused"
+                task.pause_reason = (
+                    f"服务在执行副作用工具 {tool_name} 期间意外中断，执行结果未知；"
+                    "请核对后点击继续（将先核实状态，不会盲目重复执行）。"
+                )
+                task.updated_at = now()
+                self.db.save(task)
             elif task.parent_id is None and task.status not in TERMINAL:
                 self.start(task.id)
 

@@ -91,3 +91,45 @@ def test_composer_settings_and_stop_ui_elements():
         assert added in html
     for fn in ("renderActiveTasksBar", "quoteTask", "cancelTaskById", "openSettings", "loadSkillsSettings"):
         assert fn in js
+
+
+def test_room_permission_modes_and_composer_selector(tmp_path):
+    from app.db.models import Agent
+    from app.tools.gateway import Tool
+    from app.tools.permissions import PermissionPolicy
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'perm.db'}", workspace_dir=tmp_path / "ws")
+    app = create_app(settings, llm=CapturingLLM())
+    with TestClient(app) as client:
+        db = app.state.db
+        policy = PermissionPolicy(db)
+        ops = db.get(Agent, "ops")
+        read_tool = Tool("read_file", "read", {}, lambda a, c: "ok", "allow")
+        shell_tool = Tool("run_shell", "shell", {}, lambda a, c: "ok", "ask")
+        plan_tool = Tool("plan_steps", "plan", {}, lambda a, c: "ok", "allow")
+        ctx = {"room_id": "default"}
+
+        # 1. ask_for_approval: asks for every business tool, skips meta tools
+        res = client.patch("/api/rooms/default", json={"permission_mode": "ask_for_approval"})
+        assert res.status_code == 200 and res.json()["permission_mode"] == "ask_for_approval"
+        assert client.get("/api/rooms/default/state").json()["permission_mode"] == "ask_for_approval"
+        assert policy.requires_approval(ops, read_tool, {}, ctx) is True
+        assert policy.requires_approval(ops, shell_tool, {"command": "pwd"}, ctx) is True
+        assert policy.requires_approval(ops, plan_tool, {}, ctx) is False
+
+        # 2. approve_for_me: allows safe/readonly, asks for high-risk
+        res = client.patch("/api/rooms/default", json={"permission_mode": "approve_for_me"})
+        assert res.status_code == 200 and res.json()["permission_mode"] == "approve_for_me"
+        assert policy.requires_approval(ops, read_tool, {}, ctx) is False
+        assert policy.requires_approval(ops, shell_tool, {"command": "pwd"}, ctx) is False
+        assert policy.requires_approval(ops, shell_tool, {"command": "python app.py"}, ctx) is True
+
+        # 3. full_access: opens all allowed permissions without asking
+        res = client.patch("/api/rooms/default", json={"permission_mode": "full_access"})
+        assert res.status_code == 200 and res.json()["permission_mode"] == "full_access"
+        assert policy.requires_approval(ops, read_tool, {}, ctx) is False
+        assert policy.requires_approval(ops, shell_tool, {"command": "python app.py"}, ctx) is False
+
+    html = Path("D:/projects/my-multi-agent/app/static/index.html").read_text(encoding="utf-8")
+    for marker in ('id="perm-button"', 'id="perm-pop"', "请求批准", "帮我批准", "完全访问"):
+        assert marker in html
