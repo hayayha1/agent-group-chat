@@ -1,0 +1,223 @@
+{
+    "schema_version": 1,
+    "id": "5ca2c077-1e34-48ed-a4bd-14bd8abf8a5e",
+    "task_name": "terminal-bench/schemelike-metacircular-eval",
+    "trial_name": "schemelike-metacircular-eval__JHmvoLh",
+    "trial_uri": "file:///D:/projects/my-multi-agent/evals/harbor_jobs/2026-12-01__15-37-19/schemelike-metacircular-eval__JHmvoLh",
+    "task_id": {
+        "org": "terminal-bench",
+        "name": "schemelike-metacircular-eval",
+        "ref": "sha256:58130c2166c3115276dc8592f358e326ff2d81ea852e3d88636c82fd1dff57e6"
+    },
+    "source": "frontier-harness-eval/frontier-harness-eval",
+    "task_checksum": "e4525988ae20585b6b90a2f1af2fcc9d18d6363d3cfcdd7be5305199428883d2",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "terminal-bench/schemelike-metacircular-eval",
+            "ref": "sha256:58130c2166c3115276dc8592f358e326ff2d81ea852e3d88636c82fd1dff57e6",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "frontier-harness-eval/frontier-harness-eval"
+        },
+        "trial_name": "schemelike-metacircular-eval__JHmvoLh",
+        "trials_dir": "evals\\harbor_jobs\\2026-12-01__15-37-19",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "evals.harbor_adapter:MyMultiAgentHarborAdapter",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "6fd26507-8ece-49d5-8fd0-315934ef6595",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "my-multi-agent",
+        "version": "0.1.0",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": 94440,
+        "n_cache_tokens": 71168,
+        "n_output_tokens": 8424,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": {
+            "my_multi_agent": {
+                "task_id": "685452bae58f4ad1b10024884dde0f28",
+                "room_id": "eval-de3f74ba",
+                "status": "failed",
+                "duration_ms": 180654,
+                "model": "deepseek-v4.1-flash",
+                "workspace": "/app",
+                "result": "Headless run timed out after 180.0s",
+                "usage": {
+                    "prompt_tokens": 94440,
+                    "completion_tokens": 8424,
+                    "cached_tokens": 71168,
+                    "cache_hit_rate": 0.7536
+                },
+                "trace": {
+                    "span_count": 22,
+                    "llm_calls": 8,
+                    "tool_calls": 14,
+                    "prompt_tokens": 94440,
+                    "completion_tokens": 8424,
+                    "cached_tokens": 71168,
+                    "cache_hit_rate": 0.7536,
+                    "tools_executed": [
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 11
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 7
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 3
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 4
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 4
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 4
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 5
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 3
+                        },
+                        {
+                            "name": "grep",
+                            "status": "ok",
+                            "duration_ms": 12
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 4
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 15
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 13
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 9
+                        },
+                        {
+                            "name": "read_file",
+                            "status": "ok",
+                            "duration_ms": 7
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-01T07:37:38.318953Z",
+    "finished_at": "2026-12-01T07:44:32.694874Z",
+    "environment_setup": {
+        "started_at": "2026-12-01T07:37:38.944260Z",
+        "finished_at": "2026-12-01T07:38:21.239273Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-01T07:38:21.239352Z",
+        "finished_at": "2026-12-01T07:39:33.944666Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-01T07:39:33.944831Z",
+        "finished_at": "2026-12-01T07:42:40.019027Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-01T07:42:42.659055Z",
+        "finished_at": "2026-12-01T07:44:17.858587Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

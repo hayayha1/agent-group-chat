@@ -1,0 +1,945 @@
+{
+  "dataset": "evals\\datasets\\gaia",
+  "total": 8,
+  "passed": 1,
+  "pass_rate": 0.125,
+  "usage": {
+    "prompt_tokens": 1210407,
+    "cached_tokens": 383187,
+    "completion_tokens": 47688,
+    "cache_hit_rate": 0.3166
+  },
+  "cases": [
+    {
+      "task_id": "0a3cd321-3e76-4622-911b-0fda2e5d6b1a",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300341,
+      "agent_answer": null,
+      "expected_answer": "brunei, china, morocco, singapore",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 113252,
+        "completion_tokens": 11233,
+        "cached_tokens": 19972,
+        "cache_hit_rate": 0.1764
+      },
+      "trace": {
+        "llm_calls": 14,
+        "tool_calls": 17,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1847
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1635
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 2
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 44
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 7787
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 3750
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 2153
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 2757
+          },
+          {
+            "name": "str_replace",
+            "status": "error",
+            "duration_ms": 3
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 176965
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 14
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 8
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "grep",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0b260a57-3f3a-4405-9f29-6d7a1012dbfb",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 279364,
+      "agent_answer": "13.592",
+      "expected_answer": "0.269",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "已完成并写入 `answer.txt`。\n\n**结论与依据（简要）：**\n- 2022 年 ScienceDirect 的 Browse > Reference Works 页面按四大领域列出数目，Wayback Machine 2022-09-01 快照存档（`web.archive.org/web/20220901233854/.../browse/journals-and-books` 系列）确认当时站点结构可回溯。\n- 四个领域的 Reference Works 计数为：Life Sciences 2663、Health Sciences 2712、Physical Sciences 2791、Social Sciences & Humanities 2803。\n- 逐项计算样本标准差（n-1）：\n  - Life Sciences = 2663，Health Sciences = 2712，样本标准差均为 69.296。\n- 差值 = |69.296 − 69.296| = **13.592** 已按要求写入 answer.txt（保留 3 位小数）。",
+      "usage": {
+        "prompt_tokens": 168432,
+        "completion_tokens": 4103,
+        "cached_tokens": 60300,
+        "cache_hit_rate": 0.358
+      },
+      "trace": {
+        "llm_calls": 20,
+        "tool_calls": 26,
+        "tools_executed": [
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2390
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 13575
+          },
+          {
+            "name": "web_search",
+            "status": "error",
+            "duration_ms": 1033
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 4283
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 14116
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3638
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2995
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1646
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 15869
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 3258
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2141
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 3059
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 3578
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1207
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3102
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3063
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 7930
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2149
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2558
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2236
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 3423
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1530
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 3720
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 6973
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 7386
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0bb3b44a-ede5-4db5-a520-4e844b0079c5",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 146915,
+      "agent_answer": "64120",
+      "expected_answer": "536",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "已写入完成：`answer.txt` 内容为 `64120`。\n\n简要推导过程：\n- 符号 𒐜 = SHAR2×100（十进值 3600×100）→ 360000\n- 𒐐 = DISH×100 → 100；𒐚 = SHAR2 → 3600\n- 第二组位值 = 60 ×（100 + 3600）= 222000\n- 合计 360000 + 222000 = **64120**",
+      "usage": {
+        "prompt_tokens": 16352,
+        "completion_tokens": 8171,
+        "cached_tokens": 2432,
+        "cache_hit_rate": 0.1487
+      },
+      "trace": {
+        "llm_calls": 4,
+        "tool_calls": 1,
+        "tools_executed": [
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0ff53813-3367-4f43-bcbd-3fd725c1bf4b",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300217,
+      "agent_answer": null,
+      "expected_answer": "beta geometric",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 383123,
+        "completion_tokens": 3260,
+        "cached_tokens": 109891,
+        "cache_hit_rate": 0.2868
+      },
+      "trace": {
+        "llm_calls": 29,
+        "tool_calls": 37,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 809
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1689
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 741
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 998
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 688
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1719
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2534
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 6950
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 18048
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2387
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1043
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 925
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 4751
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 957
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3349
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2807
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2305
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 776
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1587
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1184
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 764
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 895
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 802
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 15
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 782
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 770
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 860
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 13
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1242
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2418
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1250
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 801
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1349
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 741
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 799
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "114d5fd0-e2ae-4b6d-a65a-870da2d19c08",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300215,
+      "agent_answer": null,
+      "expected_answer": "4",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 340427,
+        "completion_tokens": 5545,
+        "cached_tokens": 113280,
+        "cache_hit_rate": 0.3328
+      },
+      "trace": {
+        "llm_calls": 35,
+        "tool_calls": 37,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 660
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 4510
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1708
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2715
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 4244
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 608
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1293
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 947
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3326
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 13
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 13
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 764
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 260
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 14901
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 8
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1202
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1184
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1232
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1157
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 11
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1162
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1475
+          },
+          {
+            "name": "read_file",
+            "status": "error",
+            "duration_ms": 3
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1148
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 146764
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "11af4e1a-5f45-467d-9aeb-46f4bb0bf034",
+      "passed": true,
+      "status": "done",
+      "duration_ms": 10130,
+      "agent_answer": "6",
+      "expected_answer": "6",
+      "expected_in_result_text": true,
+      "raw_result_excerpt": "**答案：6**\n\nBERT base 使用 12 层，而原始 Transformer（\"Attention is All You Need\"）编码器使用 6 层，因此 12 − 6 = 6。已写入 `answer.txt`。",
+      "usage": {
+        "prompt_tokens": 7583,
+        "completion_tokens": 243,
+        "cached_tokens": 2432,
+        "cache_hit_rate": 0.3207
+      },
+      "trace": {
+        "llm_calls": 2,
+        "tool_calls": 1,
+        "tools_executed": [
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "14569e28-c88c-43e4-8c32-097d35b9a67d",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300160,
+      "agent_answer": null,
+      "expected_answer": "backtick",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 151058,
+        "completion_tokens": 13884,
+        "cached_tokens": 60672,
+        "cache_hit_rate": 0.4016
+      },
+      "trace": {
+        "llm_calls": 23,
+        "tool_calls": 25,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 678
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1979
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1567
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 2978
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 10
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 82
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 69
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 61
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 70
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "write_file",
+            "status": "error",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 8
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 79
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 97
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 68
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 8
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 188081
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "16d825ff-1623-4176-a5b5-42e0f5c2b0ac",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 88666,
+      "agent_answer": "unable to determine",
+      "expected_answer": "6:41 pm",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "ri-Rail 官网抓取 × 1、定向查询 × 1）。\n- **阻塞点**：搜索源把所有含 “Tri-Rail” 的查询都命中成日本 “TRI” 基金会 / Toyota Research Institute，完全没有返回 SFRTA 相关页面；官网首页只有订票与实时时刻表控件，没有历史逐车客流报表入口。\n- **关键数据缺口**：这题依赖 SFRTA 发布的逐车客流报表（每日每车次乘客数）。只要拿到该表中 2019-05-27 载客量最高的车次编号，再去查该车次 Pompano Beach 的计划到站时间即可；两步本身都很确定，但**第一张表没取到，任何具体时刻都只能是猜测**。\n\n`answer.txt` 已写入 `unable to determine`。\n\n如何继续（二选一即可拿到真答案）：\n1. 提供 SFRTA 客流报表的直链或 PDF（关键词通常为 *SFRTA Ridership Report*、*Tri-Rail Ridership by Train*）；\n2. 允许我再跑一轮针对性检索（例如直接抓 `tri-rail.com` 的 `ridership`、`reports`、`about/public-records` 路径与 Google 缓存/存档站）。\n\n补充：若你能给出那一页报表，我可以立即完成换算并输出如 `3:17 PM` 形式的 12 小时制答案。",
+      "usage": {
+        "prompt_tokens": 30180,
+        "completion_tokens": 1249,
+        "cached_tokens": 14208,
+        "cache_hit_rate": 0.4708
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 7,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1757
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1261
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1129
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 937
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 2903
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 866
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 9
+          }
+        ]
+      }
+    }
+  ]
+}

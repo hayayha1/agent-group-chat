@@ -36,13 +36,25 @@ class ToolGateway:
             raise ValueError("工具策略必须是 allow、ask 或 block")
         self.tools[tool.name] = tool
 
+    def unregister(self, name):
+        self.tools.pop(name, None)
+
+    @staticmethod
+    def is_tool_allowed(name, allowed_tools):
+        for entry in allowed_tools:
+            if entry == name:
+                return True
+            if entry.endswith("*") and name.startswith(entry[:-1]):
+                return True
+        return False
+
     def schemas(self, agent):
         current = self.permission_policy.current_agent(agent)
         return [
             t.schema()
             for t in sorted(self.tools.values(), key=lambda tool: tool.name)
-            if t.name in agent.allowed_tools
-            and t.name in current.allowed_tools
+            if self.is_tool_allowed(t.name, agent.allowed_tools)
+            and self.is_tool_allowed(t.name, current.allowed_tools)
             and t.policy != "block"
             and (t.name != "dispatch_subtasks" or agent.id == "manager")
         ]
@@ -53,8 +65,8 @@ class ToolGateway:
         if (
             tool
             and not current.archived
-            and name in current.allowed_tools
-            and name not in agent.allowed_tools
+            and self.is_tool_allowed(name, current.allowed_tools)
+            and not self.is_tool_allowed(name, agent.allowed_tools)
             and context
             and context.get("restricted_chat")
         ):
@@ -62,8 +74,8 @@ class ToolGateway:
         if (
             current.archived
             or not tool
-            or name not in agent.allowed_tools
-            or name not in current.allowed_tools
+            or not self.is_tool_allowed(name, agent.allowed_tools)
+            or not self.is_tool_allowed(name, current.allowed_tools)
             or tool.policy == "block"
         ):
             raise PermissionError(f"工具不允许执行：{name}")
@@ -111,15 +123,39 @@ class ToolGateway:
 
     @classmethod
     def validate(cls, schema, value, path="arguments"):
-        types = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int}
+        types = {
+            "object": dict,
+            "array": list,
+            "string": str,
+            "boolean": bool,
+            "integer": int,
+            "number": (int, float),
+            "null": type(None),
+        }
         expected = schema.get("type")
+        if isinstance(expected, list):
+            if value is None and "null" in expected:
+                return
+            non_null = [t for t in expected if t != "null"]
+            if len(non_null) == 1:
+                expected = non_null[0]
+            else:
+                if not any(
+                    isinstance(value, types[t])
+                    and not (t in {"integer", "number"} and isinstance(value, bool))
+                    for t in expected
+                    if t in types
+                ):
+                    raise ValueError(f"{path} 类型错误，需要 {'/'.join(expected)}")
+                return
         if "enum" in schema and value not in schema["enum"]:
             raise ValueError(f"{path} 不是允许的选项")
         if expected == "integer" and isinstance(value, int) and not isinstance(value, bool):
             if value < schema.get("minimum", value) or value > schema.get("maximum", value):
                 raise ValueError(f"{path} 超出允许范围")
         if expected in types and (
-            not isinstance(value, types[expected]) or expected == "integer" and isinstance(value, bool)
+            not isinstance(value, types[expected])
+            or (expected in {"integer", "number"} and isinstance(value, bool))
         ):
             raise ValueError(f"{path} 类型错误，需要 {expected}")
         if expected == "object":

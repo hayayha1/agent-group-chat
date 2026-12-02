@@ -1,0 +1,19 @@
+Traceback (most recent call last):
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 613, in run
+    await self._prepare()
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 663, in _prepare
+    await self._setup_agent()
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 1915, in _setup_agent
+    await asyncio.wait_for(
+    ...<2 lines>...
+    )
+  File "C:\Users\mwz\.dsh\chatgpt2api-native\python\cpython-3.13.9-windows-x86_64-none\Lib\asyncio\tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "d:\projects\my-multi-agent\evals\harbor_adapter.py", line 104, in setup
+    raise RuntimeError(
+        f"Harbor setup failed (rc={rc}): {getattr(res, 'stderr', '') or getattr(res, 'stdout', '')}"
+    )
+RuntimeError: Harbor setup failed (rc=127): bash: line 1: pip: command not found
+bash: line 1: uv: command not found
+

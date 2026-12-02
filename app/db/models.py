@@ -31,6 +31,7 @@ class Agent(SQLModel, table=True):
     avatar_key: str | None = None
     bubble_color: str | None = None
     reasoning_effort: str | None = None
+    harness: str = "builtin"
     is_custom: bool = False
     archived: bool = False
 

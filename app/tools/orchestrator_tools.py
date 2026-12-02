@@ -50,10 +50,21 @@ def register_dispatch(gateway, orchestrator):
             orchestrator.plan_steps,
         )
     )
+    step_item = object_schema(
+        {
+            "step_id": TEXT,
+            "status": {
+                "type": "string",
+                "enum": ["in_progress", "done", "failed", "blocked", "waiting"],
+            },
+            "reason": {"type": "string", "maxLength": 1000},
+        },
+        ["step_id", "status"],
+    )
     gateway.register(
         Tool(
             "update_step",
-            "更新当前任务的一个步骤。完成后自动推进下一个步骤。",
+            "更新当前任务的一个或多个步骤（支持传 updates 数组批量更新）。禁止单独占一轮只调 update_step，应与下一个业务工具同轮并发调用。",
             object_schema(
                 {
                     "step_id": TEXT,
@@ -62,8 +73,9 @@ def register_dispatch(gateway, orchestrator):
                         "enum": ["in_progress", "done", "failed", "blocked", "waiting"],
                     },
                     "reason": {"type": "string", "maxLength": 1000},
+                    "updates": {"type": "array", "minItems": 1, "maxItems": 20, "items": step_item},
                 },
-                ["step_id", "status"],
+                [],
             ),
             orchestrator.update_step,
         )

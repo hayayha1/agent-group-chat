@@ -1,0 +1,889 @@
+{
+  "dataset": "evals\\datasets\\gaia",
+  "total": 10,
+  "passed": 1,
+  "pass_rate": 0.1,
+  "usage": {
+    "prompt_tokens": 564932,
+    "cached_tokens": 292810,
+    "completion_tokens": 57319,
+    "cache_hit_rate": 0.5183
+  },
+  "cases": [
+    {
+      "task_id": "00d579ea-0889-4fd9-a771-2c8d79835c8d",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 51505,
+      "agent_answer": "herbert simon",
+      "expected_answer": "claude shannon",
+      "usage": {
+        "prompt_tokens": 35600,
+        "completion_tokens": 759,
+        "cached_tokens": 11648,
+        "cache_hit_rate": 0.3272
+      },
+      "trace": {
+        "llm_calls": 6,
+        "tool_calls": 8,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2911
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1564
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1622
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 26
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1889
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 12
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1279
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "023e9d44-96ae-4eed-b912-244ee8c3b994",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300320,
+      "agent_answer": null,
+      "expected_answer": "8",
+      "usage": {
+        "prompt_tokens": 41825,
+        "completion_tokens": 2257,
+        "cached_tokens": 5504,
+        "cache_hit_rate": 0.1316
+      },
+      "trace": {
+        "llm_calls": 8,
+        "tool_calls": 14,
+        "tools_executed": [
+          {
+            "name": "plan_steps",
+            "status": "ok",
+            "duration_ms": 8
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1738
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1502
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 22
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 13
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 27
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1976
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2868
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 670
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 13
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 19
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 32
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 23
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2881
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0383a3ee-47a7-41a4-b493-519bdefe0488",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 228940,
+      "agent_answer": null,
+      "expected_answer": "rockhopper penguin",
+      "usage": {
+        "prompt_tokens": 26643,
+        "completion_tokens": 4326,
+        "cached_tokens": 15104,
+        "cache_hit_rate": 0.5669
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 7,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 868
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2057
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 20
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 848
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1488
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 17
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1996
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "04a04a9b-226c-43fd-b319-d5e89743676f",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300224,
+      "agent_answer": null,
+      "expected_answer": "41",
+      "usage": {
+        "prompt_tokens": 101183,
+        "completion_tokens": 17868,
+        "cached_tokens": 70656,
+        "cache_hit_rate": 0.6983
+      },
+      "trace": {
+        "llm_calls": 18,
+        "tool_calls": 20,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 721
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 842
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1116
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 23
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 14
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 71
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 57
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 81
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 10400
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 65
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 86
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 3230
+          },
+          {
+            "name": "create_directory",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 101502
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 9
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0512426f-4d28-49f0-be77-06d05daec096",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300286,
+      "agent_answer": null,
+      "expected_answer": "100000000",
+      "usage": {
+        "prompt_tokens": 168371,
+        "completion_tokens": 16896,
+        "cached_tokens": 131328,
+        "cache_hit_rate": 0.78
+      },
+      "trace": {
+        "llm_calls": 21,
+        "tool_calls": 41,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 871
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 698
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 22
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 808
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1099
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 22
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 13
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1273
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2652
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 21
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1751
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1626
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1576
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 825
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1740
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 28
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 16
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 989
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 784
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 21
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1599
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 21
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 532
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 21
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 796
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1532
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2026
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 25
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 17
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 19
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1204
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 772
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 22
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 13
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 19
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1147
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 849
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1368
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "05407167-39ec-4d3a-a234-73a9120c325d",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 105936,
+      "agent_answer": "join lines",
+      "expected_answer": "format document",
+      "usage": {
+        "prompt_tokens": 40669,
+        "completion_tokens": 1250,
+        "cached_tokens": 11008,
+        "cache_hit_rate": 0.2707
+      },
+      "trace": {
+        "llm_calls": 7,
+        "tool_calls": 10,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 976
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2268
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 918
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 10
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 894
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 855
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 19
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 8
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "076c8171-9b3b-49b9-a477-244d2a532826",
+      "passed": true,
+      "status": "failed",
+      "duration_ms": 300219,
+      "agent_answer": "finance",
+      "expected_answer": "finance",
+      "usage": {
+        "prompt_tokens": 76410,
+        "completion_tokens": 3584,
+        "cached_tokens": 30976,
+        "cache_hit_rate": 0.4054
+      },
+      "trace": {
+        "llm_calls": 14,
+        "tool_calls": 18,
+        "tools_executed": [
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 2
+          },
+          {
+            "name": "read_file",
+            "status": "error",
+            "duration_ms": 14
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 88
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 6683
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 121
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 976
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 357
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "read_file",
+            "status": "error",
+            "duration_ms": 2
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 68
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 395
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 26
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 6
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "update_step",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 215420
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "08c0b6e9-1b43-4c2e-ae55-4e3fce2c2715",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 214052,
+      "agent_answer": "orange, yellow",
+      "expected_answer": "orange, white",
+      "usage": {
+        "prompt_tokens": 36617,
+        "completion_tokens": 4819,
+        "cached_tokens": 8138,
+        "cache_hit_rate": 0.2222
+      },
+      "trace": {
+        "llm_calls": 6,
+        "tool_calls": 8,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1154
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 592
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 11
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 743
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 691
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1460
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2057
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 6
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "08cae58d-4084-4616-b6dd-dd6534e4825b",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 50251,
+      "agent_answer": "1983",
+      "expected_answer": "2018",
+      "usage": {
+        "prompt_tokens": 29773,
+        "completion_tokens": 1190,
+        "cached_tokens": 6016,
+        "cache_hit_rate": 0.2021
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 7,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1407
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1162
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 22
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 862
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 24
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 15
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "08f3a05f-5947-4089-a4c4-d4bcfaa6b7a0",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 74949,
+      "agent_answer": "1",
+      "expected_answer": "2",
+      "usage": {
+        "prompt_tokens": 7841,
+        "completion_tokens": 4370,
+        "cached_tokens": 2432,
+        "cache_hit_rate": 0.3102
+      },
+      "trace": {
+        "llm_calls": 2,
+        "tool_calls": 2,
+        "tools_executed": [
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 7
+          },
+          {
+            "name": "write_local_file",
+            "status": "ok",
+            "duration_ms": 4
+          }
+        ]
+      }
+    }
+  ]
+}

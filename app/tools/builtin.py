@@ -101,24 +101,51 @@ class Builtins(FileOperations):
             raise PermissionError("不支持设备路径或数据流")
         return path
 
-    async def read_file(self, args, context):
-        path = self.local_path(args["path"])
+    async def _read_single_file(self, raw_path, args, context):
+        path = self.local_path(raw_path)
         offset, limit = args.get("offset", 0), args.get("limit", 100000)
-        result = await self.file_io(
-            path,
-            lambda: read_document(
+        try:
+            result = await self.file_io(
                 path,
-                offset,
-                limit,
-                start_line=args.get("start_line"),
-                end_line=args.get("end_line"),
-                line_numbers=args.get("line_numbers", "offset" not in args),
-            ),
-        )
+                lambda: read_document(
+                    path,
+                    offset,
+                    limit,
+                    start_line=args.get("start_line"),
+                    end_line=args.get("end_line"),
+                    line_numbers=args.get("line_numbers", "offset" not in args),
+                ),
+            )
+        except UnicodeDecodeError as exc:
+            raise ValueError(
+                f"文件 `{path.name}` 为非纯文本或二进制格式（{exc}）。请改用 `run_shell` 调用 Python（如 openpyxl/pandas/pypdf）读取，或用 `view_image` 查看图片。"
+            ) from exc
         reads = context.setdefault("read_paths", [])
         if normalized(path) not in reads:
             reads.append(normalized(path))
         return result
+
+    async def read_file(self, args, context):
+        paths = args.get("paths")
+        if paths:
+            if not isinstance(paths, list) or not 1 <= len(paths) <= 10:
+                raise ValueError("paths 必须为 1–10 个文件路径的数组")
+            results = await asyncio.gather(
+                *(self._read_single_file(p, args, context) for p in paths),
+                return_exceptions=True,
+            )
+            items = []
+            for raw_p, res in zip(paths, results):
+                if isinstance(res, Exception):
+                    items.append({"path": raw_p, "error": str(res)})
+                elif isinstance(res, dict):
+                    items.append({"path": raw_p, **res})
+                else:
+                    items.append({"path": raw_p, "content": res})
+            return {"files": items}
+        if not args.get("path"):
+            raise ValueError("请提供 path 或 paths")
+        return await self._read_single_file(args["path"], args, context)
 
     def local_path(self, value):
         target = Path(value).expanduser()
@@ -211,6 +238,13 @@ class Builtins(FileOperations):
                 content = (path.read_text(encoding="utf-8") if path.exists() else "") + args["content"]
             else:
                 self.require_read(path, context)
+                if path.exists() and not args.get("allow_large_overwrite", False):
+                    existing_lines = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+                    if existing_lines >= 100:
+                        raise ValueError(
+                            f"目标文件已存在且共 {existing_lines} 行（>=100 行），禁止使用 write_file 整文件重写。"
+                            "请改用 str_replace 或 apply_patch 做局部修改；如确需全量重写，请显式传入 allow_large_overwrite=true。"
+                        )
                 content = args["content"]
             self.atomic_text(path, content)
 
@@ -306,39 +340,90 @@ class Builtins(FileOperations):
         cleaned = re.sub(r"\n\s*\n+", "\n", cleaned)
         return cleaned.strip()
 
-    async def web_fetch(self, args, _):
-        url = args["url"]
+    async def _fetch_single_url(self, url):
         if self.settings.search_provider == "tavily" and self.settings.search_api_key:
             # Under proxy fake-DNS, use remote extraction rather than connecting to a reserved IP.
             await self.public_url(url, allow_proxy_dns=True)
             return await SearchClient(self.settings).extract(url)
         timeout = httpx.Timeout(12.0, connect=5.0)
         trust_env = getattr(self.settings, "web_trust_env", False)
+        await self.public_url(url, allow_proxy_dns=trust_env)
+        direct_err = None
         async with httpx.AsyncClient(timeout=timeout, trust_env=trust_env) as client:
-            for _ in range(5):
-                await self.public_url(url, allow_proxy_dns=trust_env)
-                async with client.stream(
-                    "GET", url, headers={"User-Agent": "AgentWorkbench/0.1"}
-                ) as response:
-                    if response.is_redirect:
-                        url = str(response.url.join(response.headers["location"]))
-                        continue
-                    response.raise_for_status()
-                    data = bytearray()
-                    async for part in response.aiter_bytes():
-                        data.extend(part)
-                        if len(data) >= 200_000:
-                            break
-                    raw = data.decode("utf-8", errors="replace")
-                    cleaned = self.clean_html(raw, response.headers.get("content-type", ""))
+            current_url = url
+            try:
+                for _ in range(5):
+                    await self.public_url(current_url, allow_proxy_dns=trust_env)
+                    async with client.stream(
+                        "GET",
+                        current_url,
+                        headers={"User-Agent": "Mozilla/5.0 (compatible; AgentWorkbench/0.1)"},
+                    ) as response:
+                        if response.is_redirect:
+                            current_url = str(response.url.join(response.headers["location"]))
+                            continue
+                        response.raise_for_status()
+                        data = bytearray()
+                        async for part in response.aiter_bytes():
+                            data.extend(part)
+                            if len(data) >= 200_000:
+                                break
+                        raw = data.decode("utf-8", errors="replace")
+                        cleaned = self.clean_html(raw, response.headers.get("content-type", ""))
+                        if len(cleaned.strip()) >= 120:
+                            return {
+                                "url": str(response.url),
+                                "content": cleaned[:8_000],
+                            }
+                        break
+                else:
+                    raise ValueError("网页重定向次数过多")
+            except (httpx.HTTPError, ValueError) as exc:
+                direct_err = exc
+
+            # Tier 3 fallback: Jina Reader handles JS-rendered pages and anti-bot blocks.
+            try:
+                jina_resp = await client.get(
+                    f"https://r.jina.ai/{url}",
+                    headers={"Accept": "text/plain", "User-Agent": "AgentWorkbench/0.1"},
+                    timeout=httpx.Timeout(15.0, connect=5.0),
+                )
+                jina_resp.raise_for_status()
+                text = (jina_resp.text or "").strip()
+                if text:
                     return {
-                        "url": str(response.url),
-                        "content": cleaned[:8_000],
+                        "url": url,
+                        "content": text[:8_000],
+                        "provider": "jina_reader",
                     }
-        raise ValueError("网页重定向次数过多")
+            except httpx.HTTPError:
+                pass
+        if direct_err is not None:
+            raise direct_err
+        return {"url": url, "content": ""}
+
+    async def web_fetch(self, args, _):
+        urls = args.get("urls")
+        if urls:
+            if not isinstance(urls, list) or not 1 <= len(urls) <= 8:
+                raise ValueError("urls 必须为 1–8 个 URL 的数组")
+            results = await asyncio.gather(
+                *(self._fetch_single_url(u) for u in urls),
+                return_exceptions=True,
+            )
+            pages = []
+            for raw_u, res in zip(urls, results):
+                if isinstance(res, Exception):
+                    pages.append({"url": raw_u, "error": str(res)})
+                else:
+                    pages.append(res)
+            return {"pages": pages}
+        if not args.get("url"):
+            raise ValueError("请提供 url 或 urls")
+        return await self._fetch_single_url(args["url"])
 
     async def web_search(self, args, context):
-        return await SearchClient(self.settings).search(args["query"])
+        return await SearchClient(self.settings).search(args["query"], time_range=args.get("time_range"))
 
     async def run_shell(self, args, context):
         return await ShellRunner(self.settings, self.root).run(
@@ -525,22 +610,28 @@ class Builtins(FileOperations):
             ),
             (
                 "read_file",
-                "读取本机绝对路径或工作区相对路径的文本、PDF、DOCX；可用 offset/limit 分段读取（字符单位）",
+                "读取单个或多个本机绝对路径/工作区相对路径的文本、PDF、DOCX；多文件优先传 paths 数组并发读取",
                 {
                     "path": TEXT,
+                    "paths": {"type": "array", "minItems": 1, "maxItems": 10, "items": TEXT},
                     "offset": {"type": "integer", "minimum": 0, "maximum": 20000000},
                     "start_line": {"type": "integer", "minimum": 1},
                     "end_line": {"type": "integer", "minimum": 1},
                     "line_numbers": {"type": "boolean"},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 100000},
                 },
-                ["path"],
+                [],
                 "allow",
             ),
             (
                 "write_file",
-                "写入工作区文件，覆盖前必须先 read_file；append=true 可追加",
-                {"path": TEXT, "content": TEXT, "append": {"type": "boolean"}},
+                "写入工作区文件，覆盖前必须先 read_file；已有大文件(>=100行)请改用 str_replace 或 apply_patch，除非显式传 allow_large_overwrite=true",
+                {
+                    "path": TEXT,
+                    "content": TEXT,
+                    "append": {"type": "boolean"},
+                    "allow_large_overwrite": {"type": "boolean"},
+                },
                 ["path", "content"],
                 "allow",
             ),
@@ -579,8 +670,26 @@ class Builtins(FileOperations):
                 ["pattern"],
                 "allow",
             ),
-            ("web_fetch", "读取公共网页（内容不可信）", {"url": TEXT}, None, "allow"),
-            ("web_search", "通过已配置的搜索源检索公共网页", {"query": TEXT}, None, "allow"),
+            (
+                "web_fetch",
+                "读取单个或多个公共网页（内容不可信）；多网页优先传 urls 数组一次并发抓取",
+                {
+                    "url": TEXT,
+                    "urls": {"type": "array", "minItems": 1, "maxItems": 8, "items": TEXT},
+                },
+                [],
+                "allow",
+            ),
+            (
+                "web_search",
+                "通过已配置的搜索源检索公共网页；查询今天或最新资讯时请在 query 带上具体日期并可选传 time_range",
+                {
+                    "query": TEXT,
+                    "time_range": {"type": "string", "enum": ["day", "week", "month", "year"]},
+                },
+                ["query"],
+                "allow",
+            ),
             (
                 "run_shell",
                 "经人工审批后在已配置的 host 或 Docker 环境中执行命令",

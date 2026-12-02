@@ -27,6 +27,7 @@ class Database:
                 "avatar_key": "VARCHAR",
                 "bubble_color": "VARCHAR",
                 "reasoning_effort": "VARCHAR",
+                "harness": "VARCHAR NOT NULL DEFAULT 'builtin'",
                 "is_custom": "BOOLEAN NOT NULL DEFAULT 0",
                 "archived": "BOOLEAN NOT NULL DEFAULT 0",
             },

@@ -1,0 +1,32 @@
+{
+  "mcpServers": {
+    "memory": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {
+        "MEMORY_FILE_PATH": "D:/projects/my-multi-agent/data/mcp-memory.jsonl"
+      },
+      "policy": "allow",
+      "enabled": true
+    },
+    "filesystem": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./workspace"],
+      "policy": "ask",
+      "tool_policies": {
+        "read_text_file": "allow",
+        "read_media_file": "allow",
+        "read_multiple_files": "allow",
+        "list_directory": "allow",
+        "list_directory_with_sizes": "allow",
+        "directory_tree": "allow",
+        "search_files": "allow",
+        "get_file_info": "allow",
+        "list_allowed_directories": "allow"
+      },
+      "enabled": true
+    }
+  }
+}

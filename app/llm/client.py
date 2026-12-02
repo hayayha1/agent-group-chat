@@ -19,6 +19,7 @@ class OpenAICompatibleClient:
         self.settings = settings
         self.pool = LLMConcurrencyPool(settings.max_concurrency)
         self._clients = {}
+        self._unsupported_reasoning_models: set[tuple[str, str]] = set()
 
     def _get_client(self, agent):
         key = agent.api_key or self.settings.openai_api_key
@@ -66,16 +67,20 @@ class OpenAICompatibleClient:
             emitted = False
             try:
                 async with self.pool.semaphore, self.provider(agent) as client:
+                    model_name = agent.model or self.settings.openai_model
+                    base_url = agent.base_url or self.settings.openai_base_url
+                    model_key = (base_url, model_name)
                     options = dict(
-                        model=agent.model or self.settings.openai_model,
+                        model=model_name,
                         messages=messages,
                         stream=True,
                         stream_options={"include_usage": True},
                     )
                     if tools:
                         options["tools"] = tools
-                    if agent.reasoning_effort:
-                        options["reasoning_effort"] = agent.reasoning_effort
+                    effort = agent.reasoning_effort or getattr(self.settings, "default_reasoning_effort", "")
+                    if effort and model_key not in self._unsupported_reasoning_models:
+                        options["reasoning_effort"] = effort
                     try:
                         stream = await client.chat.completions.create(**options)
                     except APIStatusError as exc:
@@ -89,15 +94,23 @@ class OpenAICompatibleClient:
                         ):
                             raise
                         options.pop("reasoning_effort")
+                        self._unsupported_reasoning_models.add(model_key)
                         logging.getLogger(__name__).warning(
-                            "Provider rejected reasoning_effort; retrying without it"
+                            "Provider rejected reasoning_effort for %s; caching fallback and retrying without it",
+                            model_name,
                         )
                         stream = await client.chat.completions.create(**options)
                     content, calls, usage = "", {}, TokenUsage()
                     async with stream:
                         async for chunk in stream:
                             if chunk.usage:
-                                usage = TokenUsage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens)
+                                details = getattr(chunk.usage, "prompt_tokens_details", None)
+                                cached = getattr(details, "cached_tokens", 0) or 0
+                                usage = TokenUsage(
+                                    chunk.usage.prompt_tokens or 0,
+                                    chunk.usage.completion_tokens or 0,
+                                    cached,
+                                )
                             if not chunk.choices:
                                 continue
                             delta = chunk.choices[0].delta

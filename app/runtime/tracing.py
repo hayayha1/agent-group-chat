@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from app.db.models import Agent, AuditSpan, Task, now
 
 SECRET_KEYS = {"api_key", "image_api_key", "search_api_key", "token", "secret", "password", "authorization"}
+TOKEN_COUNT_KEYS = {"cached_tokens", "prompt_tokens", "completion_tokens", "input_tokens", "output_tokens"}
 
 
 def _aware(value: datetime | None) -> datetime:
@@ -23,7 +24,8 @@ def _sanitize(value, depth=0):
     if isinstance(value, dict):
         out = {}
         for k, v in list(value.items())[:30]:
-            if any(secret in str(k).lower() for secret in SECRET_KEYS):
+            lower_k = str(k).lower()
+            if lower_k not in TOKEN_COUNT_KEYS and any(secret in lower_k for secret in SECRET_KEYS):
                 out[k] = "***"
             else:
                 out[k] = _sanitize(v, depth + 1)
@@ -155,6 +157,7 @@ class Tracer:
         first_ms = event.get("first_text_ms")
         in_tok = int(event.get("input_tokens") or 0)
         out_tok = int(event.get("output_tokens") or 0)
+        cached_tok = int(event.get("cached_tokens") or 0)
         name = str(event.get("model") or model_name or "llm")
         parts = [f"第 {step} 步推理"]
         if first_ms is not None:
@@ -174,7 +177,7 @@ class Tracer:
             input_tokens=in_tok,
             output_tokens=out_tok,
             summary=" · ".join(parts),
-            detail={"first_text_ms": first_ms, "model": name},
+            detail={"first_text_ms": first_ms, "model": name, "cached_tokens": cached_tok},
         )
 
     def record_compaction(self, task: Task, event: dict, step: int = 0) -> AuditSpan:

@@ -115,7 +115,7 @@ class AgentRunner:
             )
             + [{"role": "user", "content": instruction}],
             "step": 0,
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0},
             "pending": [],
         }
         async for event in self.resume(agent, state, context):
@@ -132,6 +132,8 @@ class AgentRunner:
             if name not in CONCURRENT_READONLY_TOOLS:
                 break
             if LoopGuard.blocked(state["messages"], call):
+                break
+            if LoopGuard.search_budget_exceeded(state["messages"], call):
                 break
             tool = tools_map.get(name)
             if not tool or tool.policy != "allow":
@@ -161,7 +163,9 @@ class AgentRunner:
                 None,
             )
             if row:
-                row["content"] = context["runtime_background"]
+                # Keep the initial runtime background stable across mid-run resumes to maximize KV cache hits.
+                if not row.get("content"):
+                    row["content"] = context["runtime_background"]
             else:
                 state["messages"].insert(1, {"role": "user", "content": context["runtime_background"]})
         state.setdefault("read_paths", [])
@@ -199,7 +203,7 @@ class AgentRunner:
                             workspace_dir=context.get(
                                 "workspace_root", getattr(self.settings, "workspace_dir", None)
                             ),
-                            max_chars=getattr(self.settings, "max_tool_result_chars", 10000),
+                            max_chars=getattr(self.settings, "max_tool_result_chars", 6000),
                         )
                         public_result = (
                             {k: v for k, v in result.items() if k != "data_url"}
@@ -238,7 +242,7 @@ class AgentRunner:
                         workspace_dir=context.get(
                             "workspace_root", getattr(self.settings, "workspace_dir", None)
                         ),
-                        max_chars=getattr(self.settings, "max_tool_result_chars", 10000),
+                        max_chars=getattr(self.settings, "max_tool_result_chars", 6000),
                     )
                     if checkpoint:
                         await checkpoint(copy.deepcopy(state))
@@ -268,6 +272,31 @@ class AgentRunner:
                         ),
                     }
                     return
+                if LoopGuard.search_budget_exceeded(state["messages"], call):
+                    result = {
+                        "error": "联网检索/抓取次数已达单轮任务硬上限（12 次）。请立即停止继续搜索，基于已有信息完成汇总、写入交付物并结束任务。"
+                    }
+                    state.pop("in_flight_tool", None)
+                    self.accept_result(
+                        state,
+                        result,
+                        workspace_dir=context.get(
+                            "workspace_root", getattr(self.settings, "workspace_dir", None)
+                        ),
+                        max_chars=getattr(self.settings, "max_tool_result_chars", 6000),
+                    )
+                    if checkpoint:
+                        await checkpoint(copy.deepcopy(state))
+                    yield {
+                        "type": "tool_result",
+                        "name": name,
+                        "arguments": {},
+                        "call_id": call["id"],
+                        "result": result,
+                        "elapsed_ms": 0,
+                        "step": state["step"],
+                    }
+                    continue
                 tool_started = perf_counter()
                 try:
                     arguments = json.loads(call["function"]["arguments"])
@@ -324,7 +353,7 @@ class AgentRunner:
                     workspace_dir=context.get(
                         "workspace_root", getattr(self.settings, "workspace_dir", None)
                     ),
-                    max_chars=getattr(self.settings, "max_tool_result_chars", 20000),
+                    max_chars=getattr(self.settings, "max_tool_result_chars", 6000),
                 )
                 if checkpoint:
                     await checkpoint(copy.deepcopy(state))
@@ -379,6 +408,15 @@ class AgentRunner:
                     }
                 )
                 yield {"type": "loop_warning", "content": f"联网检索已达 {search_count} 次，已提醒模型开始汇总。"}
+            if err_info := LoopGuard.consecutive_error_warning(state):
+                err_tool, err_streak = err_info
+                state["messages"].append(
+                    {
+                        "role": "user",
+                        "content": f"工具 `{err_tool}` 已连续失败 {err_streak} 次，说明该通道当前不可用或用法不匹配。请立即停止继续重试 `{err_tool}`，改用替代工具（如 `run_shell` 运行脚本）或基于已有证据收敛完成任务。",
+                    }
+                )
+                yield {"type": "loop_warning", "content": f"工具 `{err_tool}` 连续失败 {err_streak} 次，已触发熔断提醒。"}
             state["step"] += 1
             if (
                 self.max_steps >= 6
@@ -470,9 +508,10 @@ class AgentRunner:
                 "model": agent.model or getattr(self.settings, "openai_model", ""),
                 "input_tokens": getattr(response.usage, "prompt_tokens", 0),
                 "output_tokens": getattr(response.usage, "completion_tokens", 0),
+                "cached_tokens": getattr(response.usage, "cached_tokens", 0),
             }
             for key in state["usage"]:
-                state["usage"][key] += getattr(response.usage, key)
+                state["usage"][key] += getattr(response.usage, key, 0)
             try:
                 response = normalize_response(response)
             except ToolProtocolError:
@@ -537,6 +576,41 @@ class AgentRunner:
                     if checkpoint:
                         await checkpoint(copy.deepcopy(state))
                     continue
+                if not final_wrap_up and LoopGuard.needs_continuation_nudge(state, response.content):
+                    state["continuation_nudges"] = state.get("continuation_nudges", 0) + 1
+                    state["messages"].append(
+                        {
+                            "role": "user",
+                            "content": "你刚才只预告了下一步动作，但没有发出工具调用。请立即通过 tool_calls 执行后续操作并交付完整结果；如果确实遇到阻塞无法继续，请直接说明具体原因。",
+                        }
+                    )
+                    yield {
+                        "type": "continuation_nudge",
+                        "content": "检测到模型仅输出过渡预告未调用工具，已自动续推继续执行。",
+                    }
+                    if checkpoint:
+                        await checkpoint(copy.deepcopy(state))
+                    continue
+                if not final_wrap_up and state.get("deliverable_nudges", 0) < 2:
+                    ws_root = context.get("workspace_root") or getattr(self.settings, "workspace_dir", None)
+                    missing_files = LoopGuard.missing_deliverables(state.get("goal", ""), ws_root)
+                    if missing_files:
+                        state["deliverable_nudges"] = state.get("deliverable_nudges", 0) + 1
+                        files_str = ", ".join(f"`{p}`" for p in missing_files)
+                        state["messages"].append(
+                            {
+                                "role": "user",
+                                "content": f"任务要求交付的文件 {files_str} 尚未在工作区生成（或为空）。请立即调用 `write_file` 将最终结果写入该文件，然后再结束。",
+                            }
+                        )
+                        yield {
+                            "type": "deliverable_nudge",
+                            "missing": missing_files,
+                            "content": f"检测到约定交付文件未落盘（{files_str}），已提醒模型补写。",
+                        }
+                        if checkpoint:
+                            await checkpoint(copy.deepcopy(state))
+                        continue
                 if consume := context.get("consume_steering"):
                     late_notes = consume()
                     if late_notes:

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4.1-mini"
+    default_reasoning_effort: Literal["", "none", "low", "medium", "high"] = "none"
     image_model: str = "gpt-image-1"
     image_provider: Literal["openai", "http_json"] = "openai"
     image_base_url: str | None = None
@@ -33,15 +34,19 @@ class Settings(BaseSettings):
     max_steps: int = Field(default=24, ge=1, le=100)
     max_workflow_steps: int = Field(default=60, ge=10, le=200)
     max_subtask_steps: int = Field(default=16, ge=4, le=100)
-    in_run_compact_trigger_chars: int = Field(default=120000, ge=20000)
+    in_run_fold_trigger_chars: int = Field(default=24000, ge=6000)
+    in_run_compact_trigger_chars: int = Field(default=60000, ge=20000)
     in_run_keep_recent_messages: int = Field(default=10, ge=4)
     trigger_timezone: str = "Asia/Taipei"
-    max_tool_result_chars: int = Field(default=10000, ge=2000, le=200000)
+    max_tool_result_chars: int = Field(default=6000, ge=2000, le=200000)
     max_retries: int = Field(default=3, ge=0, le=10)
     request_timeout: float = Field(default=120, gt=0)
     llm_trust_env: bool = False
     llm_proxy: str | None = None
     web_trust_env: bool = False
     shell_timeout: float = Field(default=60, gt=0)
+    mcp_enabled: bool = True
+    mcp_config_path: Path = Path("mcp_servers.json")
+    mcp_call_timeout: float = Field(default=30, gt=0)
     access_token: str = ""
     allowed_origins: str = ""

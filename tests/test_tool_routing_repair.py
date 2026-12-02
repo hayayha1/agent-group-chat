@@ -167,7 +167,7 @@ async def test_tavily_extract_payload_and_bounds(settings):
 
     search = SearchClient(settings, lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     result = await search.extract("https://github.com/example/project")
-    assert result["provider"] == "tavily" and len(result["content"]) == 40000
+    assert result["provider"] == "tavily" and len(result["content"]) == 12000
 
 
 async def test_tavily_fake_dns_uses_remote_extract_but_private_addresses_stay_blocked(settings, monkeypatch):

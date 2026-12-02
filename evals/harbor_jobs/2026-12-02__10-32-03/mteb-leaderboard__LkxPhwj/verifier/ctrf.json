@@ -1,0 +1,41 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 2,
+            "passed": 1,
+            "failed": 1,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1796183472.8674288,
+            "stop": 1796183472.930784
+        },
+        "tests": [
+            {
+                "name": "test_outputs.py::test_result_exists",
+                "status": "passed",
+                "duration": 0.0006646049878327176,
+                "start": 1796183472.9171329,
+                "stop": 1796183472.9179626,
+                "retries": 0,
+                "file_path": "test_outputs.py"
+            },
+            {
+                "name": "test_outputs.py::test_data_matches",
+                "status": "failed",
+                "raw_status": "call_failed",
+                "duration": 0.000767128003644757,
+                "start": 1796183472.9180753,
+                "stop": 1796183472.9305253,
+                "retries": 0,
+                "file_path": "test_outputs.py",
+                "trace": "def test_data_matches():\n        expected = \"GritLM/GritLM-7B\"\n        with open(\"/app/result.txt\", \"r\") as f:\n            lines = f.readlines()\n            assert len(lines) == 1, \"result.txt should contain exactly one line\"\n>           assert lines[0].strip() == expected, \"result.txt contains unexpected value\"\nE           AssertionError: result.txt contains unexpected value\nE           assert 'intfloat/mul...arge-instruct' == 'GritLM/GritLM-7B'\nE             \nE             - GritLM/GritLM-7B\nE             + intfloat/multilingual-e5-large-instruct\n\n/tests/test_outputs.py:15: AssertionError",
+                "message": "The test failed in the call phase due to an assertion error"
+            }
+        ]
+    }
+}

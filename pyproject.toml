@@ -16,6 +16,7 @@ dependencies = [
     "regex>=2026.11.25",
     "pyyaml>=6.0.4",
     "croniter>=7.0.0",
+    "mcp>=1.6.0",
 ]
 
 [dependency-groups]

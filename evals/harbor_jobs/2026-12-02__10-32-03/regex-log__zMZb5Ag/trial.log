@@ -1,0 +1,5 @@
+Skipping image OS validation for alexgshaw/regex-log:20251031: docker inspect returned 1
+Trial regex-log__zMZb5Ag failed: Harbor setup failed (rc=127): bash: line 1: pip: command not found
+bash: line 1: uv: command not found
+
+Collecting main service artifacts

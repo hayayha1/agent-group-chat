@@ -1,0 +1,58 @@
+{
+    "schema_version": 1,
+    "id": "1b5bb485-192d-48ed-9288-ae549e8d9bce",
+    "started_at": "2026-12-02T10:32:36.841213",
+    "updated_at": "2026-12-02T11:51:25.584643",
+    "finished_at": "2026-12-02T11:51:25.584643",
+    "n_total_trials": 10,
+    "stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 4,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "my-multi-agent__frontier-harness-eval/frontier-harness-eval": {
+                "n_trials": 8,
+                "n_errors": 4,
+                "metrics": [
+                    {
+                        "mean": 0.625
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "1.0": [
+                            "schemelike-metacircular-eval__HgNqURK",
+                            "kv-store-grpc__zdJBSmD",
+                            "pypi-server__DCyN64W",
+                            "openssl-selfsigned-cert__br3MvZg",
+                            "log-summary-date-ranges__AzSoPa3"
+                        ],
+                        "0.0": [
+                            "model-extraction-relu-logits__YZW6z2b",
+                            "caffe-cifar-10__d7CtwNR",
+                            "mteb-leaderboard__LkxPhwj"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "AgentTimeoutError": [
+                        "schemelike-metacircular-eval__HgNqURK",
+                        "model-extraction-relu-logits__YZW6z2b"
+                    ],
+                    "RuntimeError": [
+                        "dna-assembly__JwAUNUi",
+                        "regex-log__zMZb5Ag"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 1191217,
+        "n_cache_tokens": 1022208,
+        "n_output_tokens": 68262,
+        "cost_usd": null
+    }
+}

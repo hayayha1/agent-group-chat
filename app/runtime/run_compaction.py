@@ -12,13 +12,14 @@ def chars(messages):
 
 
 async def compact_run(client, agent, state, settings, workspace=None, *, force=False):
-    limit = getattr(settings, "in_run_compact_trigger_chars", 120000)
+    summary_limit = getattr(settings, "in_run_compact_trigger_chars", 60000)
+    fold_limit = min(getattr(settings, "in_run_fold_trigger_chars", 24000), summary_limit)
     messages = state["messages"]
     before = chars(messages)
-    keep = getattr(settings, "in_run_keep_recent_messages", 12)
+    keep = getattr(settings, "in_run_keep_recent_messages", 10)
     if force:
         keep = min(keep, 6)
-    if (not force and before <= limit) or len(messages) <= keep + 3 or state.get("pending"):
+    if (not force and before <= fold_limit) or len(messages) <= keep + 2 or state.get("pending"):
         return None
     cut = len(messages) - keep
     while cut > 1 and messages[cut]["role"] == "tool":
@@ -35,13 +36,13 @@ async def compact_run(client, agent, state, settings, workspace=None, *, force=F
         return None
     original = copy.deepcopy(messages)
     for row in middle:
-        if row["role"] == "tool" and len(str(row.get("content", ""))) > 1500:
-            row["content"] = tool_content(row["content"], row.get("tool_call_id", "history"), workspace, 1500)
+        if row["role"] == "tool" and len(str(row.get("content", ""))) > 800:
+            row["content"] = tool_content(row["content"], row.get("tool_call_id", "history"), workspace, 800)
     prefix = [messages[index] for index in sorted(pinned)]
     folded = prefix + middle + messages[cut:]
     method = "fold"
     middle_chars = sum(len(str(row.get("content") or "")) for row in middle)
-    if chars(folded) > limit and middle_chars > 12000 and len(middle) >= 4:
+    if (force or chars(folded) > summary_limit) and middle_chars > 12000 and len(middle) >= 4:
         request = [
             {
                 "role": "system",

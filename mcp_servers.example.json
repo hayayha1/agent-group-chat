@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./workspace"],
+      "env": {},
+      "policy": "ask",
+      "tool_policies": {},
+      "enabled": false
+    },
+    "example-http": {
+      "transport": "streamable_http",
+      "url": "http://127.0.0.1:8080/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MCP_API_TOKEN}"
+      },
+      "policy": "ask",
+      "tool_policies": {},
+      "enabled": false
+    }
+  }
+}

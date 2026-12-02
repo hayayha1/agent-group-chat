@@ -1,0 +1,24 @@
+Traceback (most recent call last):
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 613, in run
+    await self._prepare()
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 656, in _prepare
+    await self._setup_agent_environment()
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 1879, in _setup_agent_environment
+    await self._start_agent_environment()
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\trial\trial.py", line 1885, in _start_agent_environment
+    await asyncio.wait_for(
+    ...<4 lines>...
+    )
+  File "C:\Users\mwz\.dsh\chatgpt2api-native\python\cpython-3.13.9-windows-x86_64-none\Lib\asyncio\tasks.py", line 507, in wait_for
+    return await fut
+           ^^^^^^^^^
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\environments\docker\docker.py", line 1134, in start
+    await self._run_docker_compose_command(["up", *runtime.up_args])
+  File "C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\environments\docker\docker.py", line 808, in _run_docker_compose_command
+    raise RuntimeError(
+    ...<5 lines>...
+    )
+RuntimeError: Docker compose command failed for environment kv-store-grpc. Command: docker compose --project-name kv-store-grpc__7rc3qte__env --project-directory C:\Users\mwz\.cache\harbor\tasks\packages\terminal-bench\kv-store-grpc\973c5d4c111fb61a344457936f1c36400acd2d9e44389e7b319586fe23a7a307\environment -f C:\Users\mwz\AppData\Local\Temp\tmp8vcldet_\kv-store-grpc__7Rc3Qte__env-docker-compose-resources.json -f C:\Users\mwz\AppData\Roaming\uv\tools\harbor\Lib\site-packages\harbor\environments\docker\docker-compose-prebuilt.yaml -f C:\Users\mwz\AppData\Local\Temp\tmp3pt57bvh\docker-compose-environment.json -f C:\Users\mwz\AppData\Local\Temp\tmpl32xt6so\docker-compose-mounts.json up --detach --wait. Return code: 1. Stdout:  Image alexgshaw/kv-store-grpc:20251031 Pulling 
+ Image alexgshaw/kv-store-grpc:20251031 Error failed to resolve reference "docker.io/alexgshaw/kv-store-grpc:20251031": failed to do request: Head "https://registry-1.docker.io/v2/alexgshaw/kv-store-grpc/manifests/20251031": EOF
+Error response from daemon: failed to resolve reference "docker.io/alexgshaw/kv-store-grpc:20251031": failed to do request: Head "https://registry-1.docker.io/v2/alexgshaw/kv-store-grpc/manifests/20251031": EOF
+. Stderr: None. 

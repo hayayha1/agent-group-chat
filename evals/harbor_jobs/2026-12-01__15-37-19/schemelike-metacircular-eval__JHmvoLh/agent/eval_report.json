@@ -1,0 +1,96 @@
+{
+  "task_id": "685452bae58f4ad1b10024884dde0f28",
+  "room_id": "eval-de3f74ba",
+  "status": "failed",
+  "duration_ms": 180654,
+  "model": "deepseek-v4.1-flash",
+  "workspace": "/app",
+  "result": "Headless run timed out after 180.0s",
+  "usage": {
+    "prompt_tokens": 94440,
+    "completion_tokens": 8424,
+    "cached_tokens": 71168,
+    "cache_hit_rate": 0.7536
+  },
+  "trace": {
+    "span_count": 22,
+    "llm_calls": 8,
+    "tool_calls": 14,
+    "prompt_tokens": 94440,
+    "completion_tokens": 8424,
+    "cached_tokens": 71168,
+    "cache_hit_rate": 0.7536,
+    "tools_executed": [
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 11
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 7
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 3
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 4
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 4
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 4
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 5
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 3
+      },
+      {
+        "name": "grep",
+        "status": "ok",
+        "duration_ms": 12
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 4
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 15
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 13
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 9
+      },
+      {
+        "name": "read_file",
+        "status": "ok",
+        "duration_ms": 7
+      }
+    ]
+  }
+}

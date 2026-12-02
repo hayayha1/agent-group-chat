@@ -1,0 +1,128 @@
+{
+    "schema_version": 1,
+    "id": "6514ce85-9a75-4b43-a53f-f28bf501d7f9",
+    "task_name": "terminal-bench/mteb-leaderboard",
+    "trial_name": "mteb-leaderboard__LkxPhwj",
+    "trial_uri": "file:///D:/projects/my-multi-agent/evals/harbor_jobs/2026-12-02__10-32-03/mteb-leaderboard__LkxPhwj",
+    "task_id": {
+        "org": "terminal-bench",
+        "name": "mteb-leaderboard",
+        "ref": "sha256:484f6d7008a05b5b8640fc6618a384b8c9447cd76f85416c8a595028d29bff9c"
+    },
+    "source": "frontier-harness-eval/frontier-harness-eval",
+    "task_checksum": "f4c2fa1f189121ba4a0f654a270b92bfa2dad319c3315d89184f71c5c346a497",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "terminal-bench/mteb-leaderboard",
+            "ref": "sha256:484f6d7008a05b5b8640fc6618a384b8c9447cd76f85416c8a595028d29bff9c",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "frontier-harness-eval/frontier-harness-eval"
+        },
+        "trial_name": "mteb-leaderboard__LkxPhwj",
+        "trials_dir": "evals\\harbor_jobs\\2026-12-02__10-32-03",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "evals.harbor_adapter:MyMultiAgentHarborAdapter",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "1b5bb485-192d-48ed-9288-ae549e8d9bce",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "my-multi-agent",
+        "version": "0.1.0",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": 0,
+        "n_cache_tokens": 0,
+        "n_output_tokens": 0,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": {
+            "my_multi_agent": {}
+        }
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-02T03:26:44.894176Z",
+    "finished_at": "2026-12-02T03:51:25.473650Z",
+    "environment_setup": {
+        "started_at": "2026-12-02T03:26:44.929881Z",
+        "finished_at": "2026-12-02T03:29:08.193275Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-02T03:29:08.193378Z",
+        "finished_at": "2026-12-02T03:29:36.238667Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-02T03:29:36.240137Z",
+        "finished_at": "2026-12-02T03:50:22.722783Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-02T03:50:24.246807Z",
+        "finished_at": "2026-12-02T03:51:13.195296Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

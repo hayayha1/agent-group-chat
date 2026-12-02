@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlmodel import Session
 
 from app.config import Settings
@@ -32,22 +32,27 @@ from app.llm.client import OpenAICompatibleClient
 from app.runtime.orchestrator import Orchestrator, RoomBusy
 from app.tools.builtin import Builtins
 from app.tools.gateway import ToolGateway
+from app.tools.mcp_client import MCPClientManager
 from app.tools.orchestrator_tools import register_dispatch
 from app.ws.manager import ConnectionManager
 
 
 class ChatInput(BaseModel):
-    content: str = Field(min_length=1, max_length=30000)
+    content: str = Field(default="", max_length=30000)
     attachment_ids: list[str] = Field(default_factory=list, max_length=10)
     web_search: bool | None = None
     reply_to_task_id: str | None = None
 
     @field_validator("content")
     @classmethod
-    def meaningful(cls, value):
-        if not value.strip():
-            raise ValueError("消息不能为空")
+    def clean_content(cls, value):
         return value.strip()
+
+    @model_validator(mode="after")
+    def meaningful(self):
+        if not self.content and not self.attachment_ids:
+            raise ValueError("消息不能为空")
+        return self
 
 
 class Decision(BaseModel):
@@ -221,6 +226,7 @@ def create_app(settings=None, llm=None):
     gateway = ToolGateway()
     builtins = Builtins(settings, client, db)
     builtins.register(gateway)
+    mcp_manager = MCPClientManager(settings, gateway)
     orchestrator = Orchestrator(db, settings, client, gateway, ws)
     register_dispatch(gateway, orchestrator)
     from app.runtime.triggers import TriggerScheduler
@@ -236,6 +242,7 @@ def create_app(settings=None, llm=None):
             settings.search_provider = saved_search.value["provider"]
             settings.search_api_key = saved_search.value.get("api_key", "")
             settings.searxng_url = saved_search.value.get("searxng_url", "")
+        await mcp_manager.start()
         await orchestrator.recover()
         scheduler.start()
         try:
@@ -243,6 +250,7 @@ def create_app(settings=None, llm=None):
         finally:
             await scheduler.shutdown()
             await orchestrator.shutdown()
+            await mcp_manager.close_all()
             if hasattr(client, "aclose"):
                 await client.aclose()
             db.engine.dispose()
@@ -252,6 +260,7 @@ def create_app(settings=None, llm=None):
     app.state.db = db
     app.state.settings = settings
     app.state.scheduler = scheduler
+    app.state.mcp_manager = mcp_manager
 
     def trusted_origin(origin, host):
         if not origin:
@@ -290,7 +299,7 @@ def create_app(settings=None, llm=None):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
-            "img-src 'self' https: data:; connect-src 'self'; object-src 'none'; "
+            "img-src 'self' https: data: blob:; connect-src 'self'; object-src 'none'; "
             "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
         return response
@@ -371,7 +380,10 @@ def create_app(settings=None, llm=None):
             or any(a.id != agent_id and a.id.casefold() == body.name.casefold() for a in db.list(Agent))
         ):
             raise HTTPException(422, "此名称与已有 @ 标识冲突，请换一个名称")
-        if any(t not in gateway.tools for t in body.allowed_tools):
+        if any(
+            t not in gateway.tools and not (t.startswith("mcp__") and t.endswith("*"))
+            for t in body.allowed_tools
+        ):
             raise HTTPException(422, "存在未知工具")
         if agent_id != "manager" and "dispatch_subtasks" in body.allowed_tools:
             raise HTTPException(422, "派单工具仅供总管家使用")
@@ -681,7 +693,12 @@ def create_app(settings=None, llm=None):
         path = builtins.path(item.path)
         if not path.is_file():
             raise HTTPException(404, "附件文件已移除")
-        return FileResponse(path, filename=item.name, media_type="application/octet-stream")
+        inline = path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+        return FileResponse(
+            path,
+            filename=None if inline else item.name,
+            media_type=None if inline else "application/octet-stream",
+        )
 
     def public_search():
         return {
@@ -909,10 +926,12 @@ def create_app(settings=None, llm=None):
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 
+    from app.mcp_routes import register_mcp_routes
     from app.repo_routes import register_repo_routes
     from app.trace_routes import register_trace_routes
     from app.trigger_routes import register_trigger_routes
 
+    register_mcp_routes(app, mcp_manager)
     register_repo_routes(app, db, settings, builtins, ws)
     register_trigger_routes(app, db, settings, orchestrator, scheduler)
     register_trace_routes(app, orchestrator.tracer)

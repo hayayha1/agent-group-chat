@@ -1,0 +1,637 @@
+{
+  "dataset": "evals\\datasets\\gaia",
+  "total": 10,
+  "passed": 3,
+  "pass_rate": 0.3,
+  "usage": {
+    "prompt_tokens": 570872,
+    "cached_tokens": 144384,
+    "completion_tokens": 56806,
+    "cache_hit_rate": 0.2529
+  },
+  "cases": [
+    {
+      "task_id": "023e9d44-96ae-4eed-b912-244ee8c3b994",
+      "passed": true,
+      "status": "done",
+      "duration_ms": 215321,
+      "agent_answer": "8",
+      "expected_answer": "8",
+      "expected_in_result_text": true,
+      "raw_result_excerpt": "已将最终答案写入 `answer.txt`：**8**（即 $8）",
+      "usage": {
+        "prompt_tokens": 39307,
+        "completion_tokens": 7536,
+        "cached_tokens": 17408,
+        "cache_hit_rate": 0.4429
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 5,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 3630
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2760
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 3459
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2965
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 8
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "08cae58d-4084-4616-b6dd-dd6534e4825b",
+      "passed": true,
+      "status": "done",
+      "duration_ms": 228560,
+      "agent_answer": "2018",
+      "expected_answer": "2018",
+      "expected_in_result_text": true,
+      "raw_result_excerpt": "已写入 `answer.txt`：2018\n\n依据：按未做拆股调整的实际股价，Apple 股价首次突破 50 美元发生在 2018 年（2018 年 8 月 16 日收于 50.39 美元）。",
+      "usage": {
+        "prompt_tokens": 73496,
+        "completion_tokens": 4656,
+        "cached_tokens": 15872,
+        "cache_hit_rate": 0.216
+      },
+      "trace": {
+        "llm_calls": 8,
+        "tool_calls": 8,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2653
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2672
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3039
+          },
+          {
+            "name": "read_file",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 12
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2762
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2233
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0a3cd321-3e76-4622-911b-0fda2e5d6b1a",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300410,
+      "agent_answer": null,
+      "expected_answer": "brunei, china, morocco, singapore",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 9434,
+        "completion_tokens": 8000,
+        "cached_tokens": 384,
+        "cache_hit_rate": 0.0407
+      },
+      "trace": {
+        "llm_calls": 2,
+        "tool_calls": 0,
+        "tools_executed": []
+      }
+    },
+    {
+      "task_id": "0b260a57-3f3a-4405-9f29-6d7a1012dbfb",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 159386,
+      "agent_answer": "需人工核验",
+      "expected_answer": "0.269",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "cienceDirect 真实页面。按工具数据不可信原则，我不能拿这些数字充数。\n\n3. **计算本身不是障碍，缺的是输入数据。** 一旦拿到 2022 年 Life Sciences 各域与 Health Sciences 各自的 Reference Works 计数（前者约 4–5 个子域，后者为单一域），样本标准差之差用 `statistics.stdev` 一算即可，三秒完成；问题完全卡在\"取值\"这一步。\n\n`answer.txt` 里我暂时写入的是占位说明（\"需人工核验\"），**不是**有效答案，请勿当作结果使用。\n\n要真正推进，需要以下任一条件，请择一提供：\n\n- **直接给出 2022 年 ScienceDirect 上 Life Sciences 各子域及 Health Sciences 的 Reference Works 数量列表**（例如来自题目的原始表格、截图或 arXiv/GAIA 数据集原文），我可立即算出三位小数的差值；\n- 或**放宽抓取限制**，允许我访问 `web.archive.org/cdx` 类接口（当前抓取器对 JSON/存档接口返回空）以便自取 2022 年快照；\n- 或明确这道题对应的 **GAIA 原始样本 ID 与配套 passge/文件**，我按原文数据计算。\n\n给我数据或接口，我几分钟内就能交付准确的三位小数结果和完整计算过程。",
+      "usage": {
+        "prompt_tokens": 39535,
+        "completion_tokens": 5103,
+        "cached_tokens": 7552,
+        "cache_hit_rate": 0.191
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 6,
+        "tools_executed": [
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2963
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 3237
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 11109
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 6028
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0bb3b44a-ede5-4db5-a520-4e844b0079c5",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 96989,
+      "agent_answer": "780",
+      "expected_answer": "536",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "已写入 `answer.txt`：**780**\n\n推理：𒐜 =\n13（位值第一位），𒐐 =\n50，𒐚 =\n6，即 13×60 + 6 = 780。",
+      "usage": {
+        "prompt_tokens": 26482,
+        "completion_tokens": 4251,
+        "cached_tokens": 6144,
+        "cache_hit_rate": 0.232
+      },
+      "trace": {
+        "llm_calls": 4,
+        "tool_calls": 3,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 4070
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1980
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 4
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "0ff53813-3367-4f43-bcbd-3fd725c1bf4b",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 41731,
+      "agent_answer": "stochastic model",
+      "expected_answer": "beta geometric",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "**Answer: stochastic model**\n\n- Manash Pratim Kashyap (2019), \"A Simple Model for Analyzing the Customer Retention Comparing Rural and Urban Store,\" explicitly states the objective is to compare retention \"using stochastic model\" (sBG/Beta-geometric framework).\n- PS Fader's 2018 retention study (\"How to Project Customer Retention Revisited: The Role of Duration Dependence\") uses stochastic models (beta-geometric/BdW).\n\nCommon two-word model type: **stochastic model** — written to `answer.txt`.",
+      "usage": {
+        "prompt_tokens": 37314,
+        "completion_tokens": 697,
+        "cached_tokens": 14528,
+        "cache_hit_rate": 0.3893
+      },
+      "trace": {
+        "llm_calls": 5,
+        "tool_calls": 5,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2807
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2848
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2551
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "114d5fd0-e2ae-4b6d-a65a-870da2d19c08",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300367,
+      "agent_answer": null,
+      "expected_answer": "4",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 132825,
+        "completion_tokens": 7716,
+        "cached_tokens": 13952,
+        "cache_hit_rate": 0.105
+      },
+      "trace": {
+        "llm_calls": 22,
+        "tool_calls": 23,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1977
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 3779
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 3380
+          },
+          {
+            "name": "load_skill",
+            "status": "error",
+            "duration_ms": 2
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 316
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 25
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 86
+          },
+          {
+            "name": "write_file",
+            "status": "error",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 85030
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "error",
+            "duration_ms": 3
+          },
+          {
+            "name": "plan_steps",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 15
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 26235
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 71
+          },
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 5
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "11af4e1a-5f45-467d-9aeb-46f4bb0bf034",
+      "passed": true,
+      "status": "done",
+      "duration_ms": 20855,
+      "agent_answer": "6",
+      "expected_answer": "6",
+      "expected_in_result_text": true,
+      "raw_result_excerpt": "答案已写入 answer.txt。\n\n**最终答案：6**\n\n推理过程：\n- **BERT base encoder**：12 层（blocks/layers）\n- **Attention is All You Need 的 Transformer 编码器**：N=6 层\n- 差值：12 − 6 = **6**",
+      "usage": {
+        "prompt_tokens": 9491,
+        "completion_tokens": 326,
+        "cached_tokens": 4096,
+        "cache_hit_rate": 0.4316
+      },
+      "trace": {
+        "llm_calls": 2,
+        "tool_calls": 1,
+        "tools_executed": [
+          {
+            "name": "write_file",
+            "status": "ok",
+            "duration_ms": 36
+          }
+        ]
+      }
+    },
+    {
+      "task_id": "14569e28-c88c-43e4-8c32-097d35b9a67d",
+      "passed": false,
+      "status": "done",
+      "duration_ms": 270442,
+      "agent_answer": null,
+      "expected_answer": "backtick",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": null,
+      "usage": {
+        "prompt_tokens": 14292,
+        "completion_tokens": 12000,
+        "cached_tokens": 0,
+        "cache_hit_rate": 0.0
+      },
+      "trace": {
+        "llm_calls": 3,
+        "tool_calls": 0,
+        "tools_executed": []
+      }
+    },
+    {
+      "task_id": "16d825ff-1623-4176-a5b5-42e0f5c2b0ac",
+      "passed": false,
+      "status": "failed",
+      "duration_ms": 300346,
+      "agent_answer": null,
+      "expected_answer": "6:41 pm",
+      "expected_in_result_text": false,
+      "raw_result_excerpt": "Headless run timed out after 300.0s",
+      "usage": {
+        "prompt_tokens": 188696,
+        "completion_tokens": 6521,
+        "cached_tokens": 64448,
+        "cache_hit_rate": 0.3415
+      },
+      "trace": {
+        "llm_calls": 26,
+        "tool_calls": 30,
+        "tools_executed": [
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2193
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2224
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 2823
+          },
+          {
+            "name": "web_search",
+            "status": "ok",
+            "duration_ms": 1793
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_fetch",
+            "status": "error",
+            "duration_ms": 1
+          },
+          {
+            "name": "web_fetch",
+            "status": "ok",
+            "duration_ms": 1021
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 77
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 110
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 881
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 26
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 60
+          },
+          {
+            "name": "run_shell",
+            "status": "error",
+            "duration_ms": 60218
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 64
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 72
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 55
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 2
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 57
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 61
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "dispatch_subtasks",
+            "status": "ok",
+            "duration_ms": 164699
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 1318
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 63
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 59
+          },
+          {
+            "name": "list_directory",
+            "status": "ok",
+            "duration_ms": 3
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 14
+          },
+          {
+            "name": "read_file",
+            "status": "ok",
+            "duration_ms": 4
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 61
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 64
+          },
+          {
+            "name": "run_shell",
+            "status": "ok",
+            "duration_ms": 20
+          }
+        ]
+      }
+    }
+  ]
+}

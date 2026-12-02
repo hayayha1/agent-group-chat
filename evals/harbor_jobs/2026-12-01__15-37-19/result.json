@@ -1,0 +1,44 @@
+{
+    "schema_version": 1,
+    "id": "6fd26507-8ece-49d5-8fd0-315934ef6595",
+    "started_at": "2026-12-01T15:37:37.455000",
+    "updated_at": "2026-12-01T15:44:41.814419",
+    "finished_at": "2026-12-01T15:44:41.814419",
+    "n_total_trials": 2,
+    "stats": {
+        "n_completed_trials": 2,
+        "n_errored_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+            "my-multi-agent__frontier-harness-eval/frontier-harness-eval": {
+                "n_trials": 1,
+                "n_errors": 1,
+                "metrics": [
+                    {
+                        "mean": 0.0
+                    }
+                ],
+                "pass_at_k": {},
+                "reward_stats": {
+                    "reward": {
+                        "0.0": [
+                            "schemelike-metacircular-eval__JHmvoLh"
+                        ]
+                    }
+                },
+                "exception_stats": {
+                    "RuntimeError": [
+                        "kv-store-grpc__7Rc3Qte"
+                    ]
+                }
+            }
+        },
+        "n_input_tokens": 94440,
+        "n_cache_tokens": 71168,
+        "n_output_tokens": 8424,
+        "cost_usd": null
+    }
+}

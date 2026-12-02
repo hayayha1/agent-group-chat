@@ -31,11 +31,13 @@ class SearchClient:
         return {
             "provider": "tavily",
             "url": results[0].get("url", url),
-            "content": str(results[0]["raw_content"])[:40000],
+            "content": str(results[0]["raw_content"])[:12000],
         }
 
-    async def search(self, query):
+    async def search(self, query, time_range=None):
         provider = self.settings.search_provider
+        valid_ranges = {"day", "week", "month", "year"}
+        clean_range = time_range if time_range in valid_ranges else None
         if provider in {"tavily", "serper"} and not self.settings.search_api_key:
             raise ValueError(f"使用 {provider} 前请配置 SEARCH_API_KEY")
         if provider == "searxng":
@@ -54,21 +56,32 @@ class SearchClient:
                     "https://www.bing.com/search", params={"format": "rss", "q": query}
                 )
             elif provider == "tavily":
+                payload = {"query": query, "max_results": 5}
+                if clean_range:
+                    payload["time_range"] = clean_range
                 response = await client.post(
                     "https://api.tavily.com/search",
                     headers={"Authorization": "Bearer " + self.settings.search_api_key},
-                    json={"query": query, "max_results": 5},
+                    json=payload,
                 )
             elif provider == "serper":
+                payload = {"q": query, "num": 5}
+                if clean_range:
+                    payload["tbs"] = {"day": "qdr:d", "week": "qdr:w", "month": "qdr:m", "year": "qdr:y"}[
+                        clean_range
+                    ]
                 response = await client.post(
                     "https://google.serper.dev/search",
                     headers={"X-API-KEY": self.settings.search_api_key},
-                    json={"q": query, "num": 5},
+                    json=payload,
                 )
             elif provider == "searxng":
                 # A configured self-hosted instance may intentionally use a private address.
+                params = {"q": query, "format": "json"}
+                if clean_range:
+                    params["time_range"] = clean_range
                 response = await client.get(
-                    self.settings.searxng_url.rstrip("/") + "/search", params={"q": query, "format": "json"}
+                    self.settings.searxng_url.rstrip("/") + "/search", params=params
                 )
             else:
                 raise ValueError("此搜索源需要通过 RSS 适配器执行")
@@ -85,7 +98,7 @@ class SearchClient:
         return {
             "title": str(item.get("title", ""))[:500],
             "url": item.get("url") or item.get("link", ""),
-            "content": str(item.get("content") or item.get("snippet", ""))[:4000],
+            "content": str(item.get("content") or item.get("snippet", ""))[:1500],
         }
 
     @classmethod
@@ -100,7 +113,7 @@ class SearchClient:
                 {
                     "title": item.findtext("title", "")[:500],
                     "url": item.findtext("link", ""),
-                    "content": item.findtext("description", "")[:4000],
+                    "content": item.findtext("description", "")[:1500],
                 }
                 for item in root.findall(".//item")[:5]
             ],
